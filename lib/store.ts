@@ -4,6 +4,15 @@
 // Local development (no VERCEL env): plain files under .data/.
 // On Vercel without a Blob token the API refuses writes with a clear
 // Bengali error instead of silently losing data on the ephemeral disk.
+//
+// FRESHNESS RULE (live bug, 2026-12-11): the presentation/account JSON is
+// overwritten on every save. Vercel Blob caches a blob at the edge for up
+// to a year by default, so a plain read can return a STALE copy — the next
+// save then merges and renames photos against old data, and a submit can
+// see an old roll number. So the JSON blobs are written with
+// cacheControlMaxAge: 0 and always read with fetch cache "no-store".
+// Photo blobs keep the default cache: their names are unique and immutable,
+// so a photo URL never changes content.
 
 import { put, list, del, copy } from "@vercel/blob";
 import fs from "node:fs/promises";
@@ -41,7 +50,7 @@ export async function listAccounts(): Promise<Account[]> {
     for (const b of res.blobs) {
       if (!b.pathname.endsWith(".json")) continue;
       try {
-        const r = await fetch(b.url);
+        const r = await fetch(b.url, { cache: "no-store" });
         if (r.ok) items.push(await r.json());
       } catch {
         // skip unreadable entry
@@ -68,7 +77,7 @@ export async function getAccount(id: string): Promise<Account | null> {
     const res = await list({ prefix: accountKey(id), token: BLOB_TOKEN });
     const blob = res.blobs.find((b) => b.pathname === accountKey(id));
     if (!blob) return null;
-    const r = await fetch(blob.url);
+    const r = await fetch(blob.url, { cache: "no-store" });
     if (!r.ok) return null;
     return (await r.json()) as Account;
   }
@@ -95,6 +104,10 @@ export async function saveAccount(a: Account): Promise<void> {
       contentType: "application/json",
       addRandomSuffix: false,
       allowOverwrite: true,
+      // The JSON is overwritten on every save: a cached copy would be
+      // served stale, and the next save would then merge/rename against
+      // old data (live bug found 2026-12-11). Never cache it.
+      cacheControlMaxAge: 0,
       token: BLOB_TOKEN,
     });
     return;
@@ -130,7 +143,7 @@ export async function listPresentations(): Promise<Presentation[]> {
     for (const b of res.blobs) {
       if (!b.pathname.endsWith(".json")) continue;
       try {
-        const r = await fetch(b.url);
+        const r = await fetch(b.url, { cache: "no-store" });
         if (r.ok) items.push(normalizePresentation(await r.json()));
       } catch {
         // skip unreadable entry
@@ -160,7 +173,7 @@ export async function getPresentation(id: string): Promise<Presentation | null> 
     const res = await list({ prefix: blobKey(id), token: BLOB_TOKEN });
     const blob = res.blobs.find((b) => b.pathname === blobKey(id));
     if (!blob) return null;
-    const r = await fetch(blob.url);
+    const r = await fetch(blob.url, { cache: "no-store" });
     if (!r.ok) return null;
     return normalizePresentation(await r.json());
   }
@@ -180,6 +193,10 @@ export async function savePresentation(p: Presentation): Promise<void> {
       contentType: "application/json",
       addRandomSuffix: false,
       allowOverwrite: true,
+      // The JSON is overwritten on every save: a cached copy would be
+      // served stale, and the next save would then merge/rename against
+      // old data (live bug found 2026-12-11). Never cache it.
+      cacheControlMaxAge: 0,
       token: BLOB_TOKEN,
     });
     return;
