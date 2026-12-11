@@ -48,13 +48,21 @@ export default function Header() {
   const { muted, guideActive, playing, toggleMic } = useGuide();
   const router = useRouter();
 
-  // Hidden admin entry: press and hold the logo for ~2.5 seconds to open
-  // the admin lock screen. A slight pull-down while holding is tolerated
-  // (only a move of more than ~30px cancels); the gold ring shows the
-  // hold progress. A quick tap does nothing.
+  // Hidden admin entry — TWO triggers, either opens the admin lock screen:
+  // (1) PRIMARY: triple-click / triple-tap on the logo — 3 quick taps
+  // within 1 second. Taps are detected on pointer-up (quick, small move),
+  // so no hold timing and no drag are needed; this is the reliable one
+  // on mobile touch. (2) FALLBACK: press and hold the logo ~2.5s.
+  // A slight pull-down while holding is tolerated (only a move of more
+  // than ~30px cancels); the gold ring shows the hold progress. A quick
+  // tap does nothing on its own. The two cannot conflict: every pointer-up
+  // cancels the hold timer, so a triple-tap never holds long enough to
+  // fire the long-press, and a long hold never counts as taps.
   const [holding, setHolding] = useState(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdStart = useRef<{ x: number; y: number } | null>(null);
+  const holdDownAt = useRef<number>(0);
+  const tapTimes = useRef<number[]>([]);
 
   const cancelHold = useCallback(() => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
@@ -67,6 +75,7 @@ export default function Header() {
 
   function onLogoPointerDown(e: React.PointerEvent) {
     holdStart.current = { x: e.clientX, y: e.clientY };
+    holdDownAt.current = Date.now();
     setHolding(true);
     holdTimer.current = setTimeout(() => {
       cancelHold();
@@ -79,6 +88,30 @@ export default function Header() {
     const dx = e.clientX - holdStart.current.x;
     const dy = e.clientY - holdStart.current.y;
     if (Math.hypot(dx, dy) > 30) cancelHold();
+  }
+
+  function onLogoPointerUp(e: React.PointerEvent) {
+    // Count a quick, near-stationary press as one tap; three taps inside
+    // a 1-second window open the admin lock screen.
+    const start = holdStart.current;
+    if (start) {
+      const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+      const heldMs = Date.now() - holdDownAt.current;
+      if (moved <= 15 && heldMs < 600) {
+        const now = Date.now();
+        tapTimes.current = [
+          ...tapTimes.current.filter((t) => now - t <= 1000),
+          now,
+        ];
+        if (tapTimes.current.length >= 3) {
+          tapTimes.current = [];
+          cancelHold();
+          router.push("/admin");
+          return;
+        }
+      }
+    }
+    cancelHold();
   }
 
   const load = useCallback(async () => {
@@ -112,7 +145,7 @@ export default function Header() {
           style={{ touchAction: "none" }}
           onPointerDown={onLogoPointerDown}
           onPointerMove={onLogoPointerMove}
-          onPointerUp={cancelHold}
+          onPointerUp={onLogoPointerUp}
           onPointerCancel={cancelHold}
           onPointerLeave={cancelHold}
           onContextMenu={(e) => e.preventDefault()}
