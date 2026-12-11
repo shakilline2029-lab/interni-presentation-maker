@@ -8,11 +8,14 @@
 // FRESHNESS RULE (live bug, 2026-12-11): the presentation/account JSON is
 // overwritten on every save. Vercel Blob caches a blob at the edge for up
 // to a year by default, so a plain read can return a STALE copy — the next
-// save then merges and renames photos against old data, and a submit can
-// see an old roll number. So the JSON blobs are written with
-// cacheControlMaxAge: 0 and always read with fetch cache "no-store".
-// Photo blobs keep the default cache: their names are unique and immutable,
-// so a photo URL never changes content.
+// save then merges and renames photos against old data, a submit can see
+// an old roll number, and a login can fail because the rotated session
+// token is not visible yet. So the JSON blobs are written with
+// cacheControlMaxAge: 0, always read with fetch cache "no-store", AND read
+// through a cache-busting query (a fresh URL each time) — the last one is
+// what actually defeats an edge cache that already holds an old copy
+// written before this fix. Photo blobs keep the default cache: their names
+// are unique and immutable, so a photo URL never changes content.
 
 import { put, list, del, copy } from "@vercel/blob";
 import fs from "node:fs/promises";
@@ -27,6 +30,12 @@ export const useBlob = IS_VERCEL ? !!BLOB_TOKEN : false;
 export const storageReady = IS_VERCEL ? !!BLOB_TOKEN : true;
 
 const DATA_DIR = path.join(process.cwd(), ".data");
+
+/** Fetch a Blob JSON URL so no cache — edge or local — can serve a stale copy. */
+async function freshJson(url: string): Promise<Response> {
+  const sep = url.includes("?") ? "&" : "?";
+  return fetch(`${url}${sep}v=${Date.now()}`, { cache: "no-store" });
+}
 const PRES_DIR = path.join(DATA_DIR, "presentations");
 const PHOTO_DIR = path.join(DATA_DIR, "photos");
 const ACCT_DIR = path.join(DATA_DIR, "accounts");
@@ -50,7 +59,7 @@ export async function listAccounts(): Promise<Account[]> {
     for (const b of res.blobs) {
       if (!b.pathname.endsWith(".json")) continue;
       try {
-        const r = await fetch(b.url, { cache: "no-store" });
+        const r = await freshJson(b.url);
         if (r.ok) items.push(await r.json());
       } catch {
         // skip unreadable entry
@@ -77,7 +86,7 @@ export async function getAccount(id: string): Promise<Account | null> {
     const res = await list({ prefix: accountKey(id), token: BLOB_TOKEN });
     const blob = res.blobs.find((b) => b.pathname === accountKey(id));
     if (!blob) return null;
-    const r = await fetch(blob.url, { cache: "no-store" });
+    const r = await freshJson(blob.url);
     if (!r.ok) return null;
     return (await r.json()) as Account;
   }
@@ -143,7 +152,7 @@ export async function listPresentations(): Promise<Presentation[]> {
     for (const b of res.blobs) {
       if (!b.pathname.endsWith(".json")) continue;
       try {
-        const r = await fetch(b.url, { cache: "no-store" });
+        const r = await freshJson(b.url);
         if (r.ok) items.push(normalizePresentation(await r.json()));
       } catch {
         // skip unreadable entry
@@ -173,7 +182,7 @@ export async function getPresentation(id: string): Promise<Presentation | null> 
     const res = await list({ prefix: blobKey(id), token: BLOB_TOKEN });
     const blob = res.blobs.find((b) => b.pathname === blobKey(id));
     if (!blob) return null;
-    const r = await fetch(blob.url, { cache: "no-store" });
+    const r = await freshJson(blob.url);
     if (!r.ok) return null;
     return normalizePresentation(await r.json());
   }
