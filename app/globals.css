@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+:root {
+  --green: #1b5e20;
+  --green-dark: #123d16;
+  --gold: #c9a227;
+}
+
+html {
+  font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif;
+}
+
+.font-serif-bn {
+  font-family: "Noto Serif Bengali", "Noto Sans Bengali", serif;
+}
+
+body {
+  background: #f6f8f6;
+  color: #1f2937;
+}
+
+/* thin scrollbars for the unit list */
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #cbd5cb;
+  border-radius: 8px;
+}
+
+/* Audio-guide highlight: the element the current guide step talks about. */
+.guide-highlight {
+  outline: 3px solid #1b5e20;
+  outline-offset: 3px;
+  border-radius: 12px;
+  animation: guide-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes guide-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(27, 94, 32, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(27, 94, 32, 0.08);
+  }
+}
+
+/* Animated submit success screen */
+@keyframes success-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes success-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes check-circle-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes check-mark-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes float-soft {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(-9px);
+    opacity: 0.45;
+  }
+}
+@keyframes wa-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 14px rgba(37, 211, 102, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(37, 211, 102, 0);
+  }
+}
+
+.animate-success-fade-in {
+  animation: success-fade-in 0.25s ease-out both;
+}
+.animate-success-pop {
+  animation: success-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.checkmark-circle {
+  stroke-dasharray: 151;
+  stroke-dashoffset: 151;
+  animation: check-circle-draw 0.7s ease-out forwards;
+}
+.checkmark-check {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: check-mark-draw 0.45s ease-out 0.55s forwards;
+}
+.animate-float-soft {
+  animation: float-soft 2.4s ease-in-out infinite;
+}
+.animate-wa-pulse {
+  animation: wa-pulse-ring 2s ease-out infinite;
+}
