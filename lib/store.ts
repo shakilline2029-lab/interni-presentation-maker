@@ -94,6 +94,7 @@ export async function saveAccount(a: Account): Promise<void> {
       access: "public",
       contentType: "application/json",
       addRandomSuffix: false,
+      allowOverwrite: true,
       token: BLOB_TOKEN,
     });
     return;
@@ -178,6 +179,7 @@ export async function savePresentation(p: Presentation): Promise<void> {
       access: "public",
       contentType: "application/json",
       addRandomSuffix: false,
+      allowOverwrite: true,
       token: BLOB_TOKEN,
     });
     return;
@@ -211,6 +213,7 @@ export async function putPhoto(
       access: "public",
       contentType,
       addRandomSuffix: false,
+      allowOverwrite: true,
       token: BLOB_TOKEN,
     });
     return b.url;
@@ -249,7 +252,7 @@ export async function renamePhotoFile(
   if (useBlob) {
     try {
       const key = `presentations/${presId}/${newFileName}`;
-      const copied = await copy(oldUrl, key, { access: "public", token: BLOB_TOKEN });
+      const copied = await copy(oldUrl, key, { access: "public", allowOverwrite: true, token: BLOB_TOKEN });
       await del(oldUrl, { token: BLOB_TOKEN });
       return copied.url;
     } catch {
