@@ -83,8 +83,18 @@ export interface Presentation {
   coverDesign: CoverDesignId;
   units: Unit[];
   status: PresentationStatus;
+  /** How many times this presentation has been submitted (server-kept). */
+  submitCount?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Canonical roll number for comparison: trim, Bengali digits -> Latin, no spaces. */
+export function normalizeRoll(roll: string): string {
+  return (roll || "")
+    .trim()
+    .replace(/[০-৯]/g, (d) => "০১২৩৪৫৬৭৮৯".indexOf(d).toString())
+    .replace(/\s+/g, "");
 }
 
 export function blankSection(id: string): Section {

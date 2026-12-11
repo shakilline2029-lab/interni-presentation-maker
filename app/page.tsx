@@ -13,7 +13,16 @@ interface Me {
   name: string;
 }
 
-type SubmittedItem = Presentation & {
+type SubmittedItem = {
+  id: string;
+  studentName: string;
+  roll: string;
+  session: string;
+  status: string;
+  updatedAt: string;
+  filledUnits: number;
+  sections: number;
+  photos: number;
   account?: { name: string } | null;
 };
 
@@ -36,6 +45,22 @@ export default function Home() {
   const [name, setName] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+
+  // Activity: log each app open once per browser session (server-side,
+  // with device/browser info — the admin's activity log). Fire-and-forget.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("ipm_app_open_logged")) return;
+      sessionStorage.setItem("ipm_app_open_logged", "1");
+    } catch {
+      return;
+    }
+    fetch("/api/activity", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event: "app_open" }),
+    }).catch(() => {});
+  }, []);
 
   const loadLists = useCallback(async () => {
     setLoading(true);
@@ -291,16 +316,8 @@ export default function Home() {
               </span>
             </div>
             <p className="mt-3 text-sm text-gray-600">
-              {filledUnitCount(p)} / ১৬টি ইউনিট • {sectionCount(p)}টি কাজ • {photoCount(p)}টি ছবি
+              {p.filledUnits} / ১৬টি ইউনিট • {p.sections}টি কাজ • {p.photos}টি ছবি
             </p>
-            <div className="mt-4">
-              <Link
-                href={`/editor/${p.id}`}
-                className="btn-primary px-4 py-2 text-sm"
-              >
-                দেখুন
-              </Link>
-            </div>
           </div>
         ))}
       </div>

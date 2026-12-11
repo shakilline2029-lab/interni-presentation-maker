@@ -25,6 +25,11 @@ export default function Editor() {
   const [uploading, setUploading] = useState<string | null>(null);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [duplicateInfo, setDuplicateInfo] = useState<{
+    message: string;
+    existingId: string;
+    existingName: string;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
   const [isOwner, setIsOwner] = useState(true);
@@ -278,7 +283,18 @@ export default function Editor() {
     const data = await res.json();
     setSubmitting(false);
     if (!res.ok) {
-      alert(data.error || "জমা দেওয়া যায়নি।");
+      setConfirmOpen(false);
+      // One submission per roll: the server blocks a second submission
+      // with the same roll and names the existing one — offer to edit it.
+      if (data.existingId) {
+        setDuplicateInfo({
+          message: data.error || "এই রোল নম্বরে ইতিমধ্যে জমা দেওয়া হয়েছে।",
+          existingId: data.existingId,
+          existingName: data.existingName || "",
+        });
+      } else {
+        alert(data.error || "জমা দেওয়া যায়নি।");
+      }
       return;
     }
     setConfirmOpen(false);
@@ -319,6 +335,37 @@ export default function Editor() {
       setStep(1);
       guide.jumpGuideToTab(1);
     }
+  }
+
+  // Highlighted submit call-to-action at the bottom of EVERY step page,
+  // in normal document flow — never sticky or floating, never covering a
+  // form field. The dark-green panel with a gold button stands out so the
+  // user can always find it; it opens the same confirmation dialog as the
+  // Preview step's button. (ডেমো ডাউনলোড stays only at the Preview end.)
+  function submitCTA() {
+    if (!p) return null;
+    return (
+      <div className="mt-8 rounded-3xl bg-gradient-to-r from-[#123D16] via-[#1B5E20] to-[#123D16] p-5 shadow-[0_12px_36px_rgba(18,61,22,0.28)] sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h3 className="font-serif-bn text-xl font-bold text-white">জমা দিতে প্রস্তুত?</h3>
+            <p className="mt-1 max-w-md text-sm leading-relaxed text-green-100">
+              {filledUnits} / ১৬টি ইউনিটে কাজ আছে • {sectionCount(p)}টি কাজ • {photoCount(p)}টি ছবি — কিছু বাকি থাকলে জমা দেওয়ার আগে জানিয়ে দেওয়া হবে।
+            </p>
+          </div>
+          <button
+            onClick={() => setConfirmOpen(true)}
+            disabled={submitting}
+            className="btn-gold px-7 py-3 text-base"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            {submitting ? "জমা হচ্ছে…" : p.status === "submitted" ? "আবার জমা দিন" : "জমা দিন"}
+          </button>
+        </div>
+      </div>
+    );
   }
 
   async function downloadDemo() {
@@ -545,6 +592,7 @@ export default function Editor() {
             className="btn-primary mt-8 px-6 py-3">
             পরের ধাপ: ইউনিট →
           </button>
+          {submitCTA()}
         </div>
       )}
 
@@ -755,6 +803,7 @@ export default function Editor() {
             className="btn-primary mt-2 px-6 py-3">
             পরের ধাপ: ডিজাইন →
           </button>
+          {submitCTA()}
         </div>
       )}
 
@@ -800,6 +849,7 @@ export default function Editor() {
             className="btn-primary mt-8 px-6 py-3">
             পরের ধাপ: প্রিভিউ →
           </button>
+          {submitCTA()}
         </div>
       )}
 
@@ -929,6 +979,36 @@ export default function Editor() {
                   {submitting ? "জমা হচ্ছে…" : missingInfo.length === 0 && emptyUnits.length === 0 ? "হ্যাঁ, জমা দিন" : "হ্যাঁ, এভাবেই জমা দিন"}
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Duplicate-roll dialog — this roll already has a submission.
+          Offer to open and edit the existing one instead. */}
+      {duplicateInfo && (
+        <div className="animate-success-fade-in fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
+          <div className="animate-success-pop w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <h3 className="font-serif-bn text-2xl font-bold text-[#123D16]">
+              এই রোল নম্বরে ইতিমধ্যে জমা দেওয়া হয়েছে
+            </h3>
+            <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-base font-semibold leading-relaxed text-amber-900">
+              {duplicateInfo.message}
+            </p>
+            <div className="mt-6 flex flex-col gap-2.5">
+              <Link
+                href={`/editor/${duplicateInfo.existingId}`}
+                className="btn-primary w-full py-3 text-base"
+              >
+                আগের জমাটি সম্পাদনা করুন
+                {duplicateInfo.existingName ? ` (${duplicateInfo.existingName})` : ""}
+              </Link>
+              <button
+                onClick={() => setDuplicateInfo(null)}
+                className="btn-secondary w-full py-3 text-base"
+              >
+                বন্ধ করুন
+              </button>
             </div>
           </div>
         </div>

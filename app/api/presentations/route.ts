@@ -1,21 +1,27 @@
 import { NextResponse } from "next/server";
-import { blankPresentation } from "@/lib/types";
+import { blankPresentation, filledUnitCount, photoCount, sectionCount } from "@/lib/types";
 import { listAccounts, listPresentations, savePresentation, newId, storageReady } from "@/lib/store";
 import { sessionAccount } from "@/lib/auth";
+import { checkRateLimit, clientIp, rateLimited } from "@/lib/rate-limit";
+import { requireLock } from "@/lib/lock-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * GET: the logged-in account's own presentations ("mine") plus every
- * submitted presentation from all accounts ("submitted", the admin view —
- * each carries the submitting account's name, and the file is tracked by
- * the student's name + roll number).
+ * GET: the logged-in account's own presentations ("mine", full data) plus
+ * a SUMMARY of every submitted presentation ("submitted", the tracking
+ * board — name, roll, session and counts only). The summary deliberately
+ * carries no units, sections or photo URLs: before this, any logged-in
+ * student received every other student's complete submission and could
+ * open it in full. The admin reviews submissions server-side.
  * Legacy presentations (accountId null) appear in neither list; they keep
  * working when opened directly and are claimed by the first account that
  * saves them.
  */
-export async function GET() {
+export async function GET(req: Request) {
+  const locked = await requireLock();
+  if (locked) return locked;
   const me = await sessionAccount();
   if (!me) {
     return NextResponse.json({ error: "লগইন করুন।" }, { status: 401 });
@@ -30,7 +36,18 @@ export async function GET() {
     const mine = items.filter((p) => p.accountId === me.id);
     const submitted = items
       .filter((p) => p.status === "submitted")
-      .map((p) => ({ ...p, account: accountOf(p.accountId) }));
+      .map((p) => ({
+        id: p.id,
+        studentName: p.studentName,
+        roll: p.roll,
+        session: p.session,
+        status: p.status,
+        updatedAt: p.updatedAt,
+        filledUnits: filledUnitCount(p),
+        sections: sectionCount(p),
+        photos: photoCount(p),
+        account: accountOf(p.accountId),
+      }));
     return NextResponse.json({ presentations: mine, mine, submitted });
   } catch (e) {
     console.error(e);
@@ -38,7 +55,12 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+export async function POST(req: Request) {
+  const locked = await requireLock();
+  if (locked) return locked;
+  if (!checkRateLimit(`create:${clientIp(req)}`, 20, 60 * 60 * 1000)) {
+    return rateLimited();
+  }
   const me = await sessionAccount();
   if (!me) {
     return NextResponse.json({ error: "লগইন করুন।" }, { status: 401 });

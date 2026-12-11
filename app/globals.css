@@ -26,7 +26,8 @@ body {
    with a green edge. Ghost: soft green outline on white. */
 .btn-primary,
 .btn-secondary,
-.btn-ghost {
+.btn-ghost,
+.btn-gold {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -44,18 +45,21 @@ body {
 }
 .btn-primary:focus-visible,
 .btn-secondary:focus-visible,
-.btn-ghost:focus-visible {
+.btn-ghost:focus-visible,
+.btn-gold:focus-visible {
   outline: 2px solid #c9a227;
   outline-offset: 2px;
 }
 .btn-primary:active,
 .btn-secondary:active,
-.btn-ghost:active {
+.btn-ghost:active,
+.btn-gold:active {
   transform: scale(0.98);
 }
 .btn-primary:disabled,
 .btn-secondary:disabled,
-.btn-ghost:disabled {
+.btn-ghost:disabled,
+.btn-gold:disabled {
   opacity: 0.6;
   cursor: default;
   transform: none;
@@ -73,6 +77,20 @@ body {
   box-shadow:
     0 10px 22px rgba(18, 61, 22, 0.32),
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.btn-gold {
+  background: linear-gradient(180deg, #e6c65c 0%, #c9a227 55%, #a8861d 100%);
+  color: #123d16;
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.btn-gold:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.07);
+  box-shadow:
+    0 10px 22px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 .btn-secondary {
   background: #fff;
@@ -202,4 +220,19 @@ body {
 }
 .animate-wa-pulse {
   animation: wa-pulse-ring 2s ease-out infinite;
+}
+
+/* Hidden admin entry: the gold ring around the logo fills while the logo
+   is held (2.5s), showing the hold progress. */
+.hold-ring {
+  stroke-dashoffset: 100;
+  animation: hold-ring-fill 2.5s linear forwards;
+}
+@keyframes hold-ring-fill {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }

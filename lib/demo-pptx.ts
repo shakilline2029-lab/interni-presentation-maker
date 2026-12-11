@@ -6,6 +6,7 @@ import PptxGenJS from "pptxgenjs";
 import type { Presentation, Photo } from "./types";
 import { sectionSlides, toBengaliDigits } from "./types";
 import { themeById } from "./themes";
+import { safeDownloadName } from "./validate";
 
 const SERIF = "Noto Serif Bengali";
 const SANS = "Noto Sans Bengali";
@@ -177,6 +178,6 @@ export async function buildDemoPptx(p: Presentation): Promise<void> {
   }
   void hexToRgb;
 
-  const name = p.studentName ? p.studentName.replace(/\s+/g, "_") : "presentation";
+  const name = safeDownloadName(p.studentName || "presentation");
   await pptx.writeFile({ fileName: `${name}_ডেমো.pptx` });
 }

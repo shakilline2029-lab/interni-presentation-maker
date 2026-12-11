@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { getPresentation, savePresentation, deletePhotoFile, storageReady } from "@/lib/store";
 import { sessionAccount } from "@/lib/auth";
+import { requireLock } from "@/lib/lock-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** Delete one whole section (one task) with all its photos. Query: ?sectionId=<id> */
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const locked = await requireLock();
+  if (locked) return locked;
   if (!storageReady) {
     return NextResponse.json(
       { error: "সার্ভার স্টোরেজ সেট করা হয়নি। অ্যাডমিনকে জানান।" },

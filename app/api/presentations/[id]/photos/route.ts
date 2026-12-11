@@ -2,6 +2,14 @@ import { NextResponse } from "next/server";
 import { getPresentation, savePresentation, putPhoto, storageReady, newId } from "@/lib/store";
 import { sessionAccount } from "@/lib/auth";
 import { photoIndex, uniquePhotoName } from "@/lib/naming";
+import {
+  cleanText,
+  detectImageType,
+  LIMITS,
+  MAX_PHOTO_BYTES,
+} from "@/lib/validate";
+import { checkRateLimit, clientIp, rateLimited } from "@/lib/rate-limit";
+import { requireLock } from "@/lib/lock-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,8 +20,16 @@ export const runtime = "nodejs";
  * The server assigns the canonical name unit-<u>-<title-slug>-<k>.jpg
  * whatever the original filename was (e.g. a.jpg in Unit 1, section
  * "পার্চিং" -> unit-1-পার্চিং-1.jpg).
+ *
+ * Hardening: the file is identified by its MAGIC BYTES, not the
+ * client-supplied MIME type (trivially forged) — only real JPEG/PNG/
+ * WebP/GIF images are accepted, at most 10 MB each, at most 10 photos
+ * per section and 160 per presentation. The stored content type is the
+ * detected one, never the client's claim.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const locked = await requireLock();
+  if (locked) return locked;
   if (!storageReady) {
     return NextResponse.json(
       { error: "সার্ভার স্টোরেজ সেট করা হয়নি। অ্যাডমিনকে জানান।" },
@@ -28,17 +44,33 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!(meId && (p.accountId === null || p.accountId === meId))) {
     return NextResponse.json({ error: "এই প্রেজেন্টেশনটি আপনার নয়।" }, { status: 403 });
   }
+  if (
+    !checkRateLimit(`upload:${id}:${clientIp(req)}`, 60, 60 * 60 * 1000)
+  ) {
+    return rateLimited();
+  }
 
   const form = await req.formData();
   const file = form.get("file");
   const unitNo = Number(form.get("unitNo") || 0);
   const sectionId = String(form.get("sectionId") || "");
-  const caption = String(form.get("caption") || "");
+  const caption = cleanText(form.get("caption") || "", LIMITS.caption);
   if (!(file instanceof File) || !unitNo || unitNo < 1 || unitNo > 16 || !sectionId) {
     return NextResponse.json({ error: "ছবি, ইউনিট বা সেকশন ঠিক নেই।" }, { status: 400 });
   }
-  if (!file.type.startsWith("image/")) {
-    return NextResponse.json({ error: "শুধু ছবি আপলোড করা যাবে।" }, { status: 400 });
+  if (file.size > MAX_PHOTO_BYTES) {
+    return NextResponse.json(
+      { error: "ছবিটি অনেক বড় — ১০ MB-এর কম হতে হবে।" },
+      { status: 413 }
+    );
+  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const realType = detectImageType(buffer);
+  if (!realType) {
+    return NextResponse.json(
+      { error: "এটি আসল ছবি নয় — শুধু JPG, PNG, WebP বা GIF ছবি আপলোড করা যাবে।" },
+      { status: 400 }
+    );
   }
 
   const unit = p.units[unitNo - 1];
@@ -47,6 +79,21 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     return NextResponse.json({ error: "সেকশন পাওয়া যায়নি।" }, { status: 404 });
   }
   const section = unit.sections[sectionIndex];
+  if (section.photos.length >= LIMITS.photosPerSection) {
+    return NextResponse.json(
+      { error: `একটি কাজে সর্বোচ্চ ${LIMITS.photosPerSection}টি ছবি দেওয়া যাবে।` },
+      { status: 400 }
+    );
+  }
+  let totalPhotos = 0;
+  for (const u of p.units)
+    for (const s of u.sections) totalPhotos += s.photos.length;
+  if (totalPhotos >= LIMITS.photosPerPresentation) {
+    return NextResponse.json(
+      { error: "এই প্রেজেন্টেশনে আর ছবি দেওয়া যাবে না।" },
+      { status: 400 }
+    );
+  }
   // Next free index in this section (max existing + 1, so deletions never collide).
   let k = 1;
   for (const ph of section.photos) {
@@ -58,10 +105,18 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const taken = new Set<string>();
   for (const s of unit.sections) for (const ph of s.photos) taken.add(ph.fileName);
   const fileName = uniquePhotoName(unitNo, sectionIndex + 1, section.title, k, taken);
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const url = await putPhoto(id, fileName, buffer, file.type || "image/jpeg");
+  const url = await putPhoto(id, fileName, buffer, realType);
 
-  const photo = { id: newId(), fileName, originalName: file.name, caption, url };
+  const originalName = cleanText(file.name, LIMITS.originalName)
+    .replace(/[\\/]/g, "")
+    .replace(/^\.+/, "");
+  const photo = {
+    id: newId(),
+    fileName,
+    originalName: originalName || "ছবি",
+    caption,
+    url,
+  };
   section.photos.push(photo);
   p.status = "draft";
   await savePresentation(p);
@@ -79,6 +134,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
 /** Delete one photo from a section. Query: ?photoId=<id> */
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const locked = await requireLock();
+  if (locked) return locked;
   const { id } = await ctx.params;
   const p = await getPresentation(id);
   if (!p) return NextResponse.json({ error: "পাওয়া যায়নি।" }, { status: 404 });

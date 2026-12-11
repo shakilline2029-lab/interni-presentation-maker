@@ -1,16 +1,14 @@
 // Access lock — the app opens only after the shared 6-digit code is
-// entered (see lib/lock.ts — the one place where the code lives).
-// The unlocked state is kept in sessionStorage, so a fresh visit asks for
-// the code again (safer on shared phones). Nothing of the app renders
-// before unlocking: the lock screen is the first paint.
+// entered. The code itself lives ONLY on the server (lib/lock-server.ts)
+// and is verified by POST /api/lock, which sets an httpOnly cookie; the
+// browser never sees the code, and no sessionStorage flag can open the
+// app. Nothing of the app renders before unlocking: the lock screen is
+// the first paint.
 
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
 import AppLogo from "@/components/AppLogo";
-import { APP_LOCK_CODE } from "@/lib/lock";
-
-const UNLOCK_KEY = "ipm_unlocked";
 
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
 
@@ -28,33 +26,43 @@ function normalizeCode(input: string): string {
 
 export default function LockGate({ children }: { children: ReactNode }) {
   const [unlocked, setUnlocked] = useState(false);
+  const [checked, setChecked] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
+  // Already unlocked (the server cookie survives visits for 30 days)?
   useEffect(() => {
-    try {
-      if (sessionStorage.getItem(UNLOCK_KEY) === "1") setUnlocked(true);
-    } catch {
-      // ignore
-    }
+    fetch("/api/lock")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.unlocked) setUnlocked(true);
+      })
+      .catch(() => {})
+      .finally(() => setChecked(true));
   }, []);
 
-  function submit(e?: React.FormEvent) {
+  async function submit(e?: React.FormEvent) {
     e?.preventDefault();
-    if (normalizeCode(code) === APP_LOCK_CODE) {
-      try {
-        sessionStorage.setItem(UNLOCK_KEY, "1");
-      } catch {
-        // ignore
-      }
-      setError("");
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    const res = await fetch("/api/lock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: normalizeCode(code) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (res.ok && data.unlocked) {
       setUnlocked(true);
     } else {
-      setError("ভুল কোড। সঠিক ৬ সংখ্যার কোড লিখুন।");
+      setError(data.error || "ভুল কোড। সঠিক ৬ সংখ্যার কোড লিখুন।");
     }
   }
 
   if (unlocked) return <>{children}</>;
+  if (!checked) return null;
 
   return (
     <div className="flex min-h-[70vh] items-center justify-center px-4 py-10">
@@ -94,9 +102,10 @@ export default function LockGate({ children }: { children: ReactNode }) {
           )}
           <button
             type="submit"
+            disabled={busy}
             className="btn-primary mt-4 w-full py-3"
           >
-            অ্যাপটি খুলুন
+            {busy ? "যাচাই হচ্ছে…" : "অ্যাপটি খুলুন"}
           </button>
         </form>
         <p className="mt-4 text-center text-xs text-gray-500">

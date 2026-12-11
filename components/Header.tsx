@@ -7,8 +7,9 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import AppLogo from "@/components/AppLogo";
 import { useGuide } from "@/components/GuideProvider";
 
@@ -45,6 +46,40 @@ function MicIcon({ muted }: { muted: boolean }) {
 export default function Header() {
   const [me, setMe] = useState<Me | null>(null);
   const { muted, guideActive, playing, toggleMic } = useGuide();
+  const router = useRouter();
+
+  // Hidden admin entry: press and hold the logo for ~2.5 seconds to open
+  // the admin lock screen. A slight pull-down while holding is tolerated
+  // (only a move of more than ~30px cancels); the gold ring shows the
+  // hold progress. A quick tap does nothing.
+  const [holding, setHolding] = useState(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdStart = useRef<{ x: number; y: number } | null>(null);
+
+  const cancelHold = useCallback(() => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    holdStart.current = null;
+    setHolding(false);
+  }, []);
+
+  useEffect(() => cancelHold, [cancelHold]);
+
+  function onLogoPointerDown(e: React.PointerEvent) {
+    holdStart.current = { x: e.clientX, y: e.clientY };
+    setHolding(true);
+    holdTimer.current = setTimeout(() => {
+      cancelHold();
+      router.push("/admin");
+    }, 2500);
+  }
+
+  function onLogoPointerMove(e: React.PointerEvent) {
+    if (!holdStart.current) return;
+    const dx = e.clientX - holdStart.current.x;
+    const dy = e.clientY - holdStart.current.y;
+    if (Math.hypot(dx, dy) > 30) cancelHold();
+  }
 
   const load = useCallback(async () => {
     try {
@@ -72,7 +107,34 @@ export default function Header() {
   return (
     <header className="bg-gradient-to-r from-[#123D16] via-[#1B5E20] to-[#14532D] text-white shadow-md">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-        <AppLogo className="h-11 w-11 shrink-0 drop-shadow" />
+        <span
+          className="relative flex h-11 w-11 shrink-0 select-none"
+          style={{ touchAction: "none" }}
+          onPointerDown={onLogoPointerDown}
+          onPointerMove={onLogoPointerMove}
+          onPointerUp={cancelHold}
+          onPointerCancel={cancelHold}
+          onPointerLeave={cancelHold}
+          onContextMenu={(e) => e.preventDefault()}
+          role="button"
+          aria-label="অ্যাপের লোগো"
+        >
+          <AppLogo className="h-11 w-11 drop-shadow" />
+          {holding && (
+            <svg
+              viewBox="0 0 56 56"
+              className="pointer-events-none absolute -inset-[5px] h-[54px] w-[54px] -rotate-90"
+              aria-hidden="true"
+            >
+              <circle
+                cx="28" cy="28" r="26" fill="none"
+                stroke="#C9A227" strokeWidth="3" strokeLinecap="round"
+                pathLength={100} strokeDasharray={100}
+                className="hold-ring"
+              />
+            </svg>
+          )}
+        </span>
         <Link href="/" className="min-w-0">
           <p className="font-serif-bn truncate text-lg font-bold leading-tight">
             ইন্টারনি প্রেজেন্টেশন মেকার

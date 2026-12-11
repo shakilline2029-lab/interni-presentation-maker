@@ -29,6 +29,8 @@ export function sessionCookieOptions() {
     httpOnly: true,
     path: "/",
     sameSite: "lax" as const,
+    // On Vercel (HTTPS) the cookie must never travel over plain HTTP.
+    secure: process.env.VERCEL === "1",
     maxAge: MAX_AGE,
   };
 }
@@ -38,6 +40,7 @@ export function clearSessionCookieOptions() {
     httpOnly: true,
     path: "/",
     sameSite: "lax" as const,
+    secure: process.env.VERCEL === "1",
     maxAge: 0,
   };
 }

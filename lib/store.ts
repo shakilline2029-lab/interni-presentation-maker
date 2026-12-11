@@ -5,17 +5,20 @@
 // On Vercel without a Blob token the API refuses writes with a clear
 // Bengali error instead of silently losing data on the ephemeral disk.
 //
-// FRESHNESS RULE (live bug, 2026-12-11): the presentation/account JSON is
-// overwritten on every save. Vercel Blob caches a blob at the edge for up
-// to a year by default, so a plain read can return a STALE copy — the next
-// save then merges and renames photos against old data, a submit can see
-// an old roll number, and a login can fail because the rotated session
-// token is not visible yet. So the JSON blobs are written with
-// cacheControlMaxAge: 0, always read with fetch cache "no-store", AND read
-// through a cache-busting query (a fresh URL each time) — the last one is
-// what actually defeats an edge cache that already holds an old copy
-// written before this fix. Photo blobs keep the default cache: their names
-// are unique and immutable, so a photo URL never changes content.
+// FRESHNESS RULE (live bug, 2026-12-11): the presentation/account JSON
+// used to be OVERWRITTEN on every save. Vercel Blob caches a blob at the
+// edge, and an overwrite does NOT reliably purge that cache — live tests
+// showed the old content still served seconds after a save (a
+// cache-busting "?v=" query did not help either). A login right after a
+// token rotation, or a submit right after a save, could then read stale
+// data and fail. So every JSON save now writes a NEW, never-before-seen
+// pathname — a fresh URL can never be a stale cached copy. Old versions
+// are deleted right after the new one lands. Photo blobs keep the default
+// cache: their names are unique and immutable, so a photo URL never
+// changes content.
+// Legacy flat keys (accounts/<id>.json, presentations/<id>.json) written
+// before this change are still READ as a fallback, and deleted once a
+// versioned copy exists.
 
 import { put, list, del, copy } from "@vercel/blob";
 import fs from "node:fs/promises";
@@ -31,11 +34,30 @@ export const storageReady = IS_VERCEL ? !!BLOB_TOKEN : true;
 
 const DATA_DIR = path.join(process.cwd(), ".data");
 
-/** Fetch a Blob JSON URL so no cache — edge or local — can serve a stale copy. */
-async function freshJson(url: string): Promise<Response> {
-  const sep = url.includes("?") ? "&" : "?";
-  return fetch(`${url}${sep}v=${Date.now()}`, { cache: "no-store" });
+/** Fetch a Blob JSON URL. The URL is unique per write, so no cache can
+ *  hold a stale copy of it; no-store is belt-and-braces. */
+async function fetchJson(url: string): Promise<Response> {
+  return fetch(url, { cache: "no-store" });
 }
+
+/** Unique version stamp for a JSON write: base36 time + random suffix. */
+function versionStamp(): string {
+  return `${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
+}
+
+type BlobItem = { pathname: string; url: string; uploadedAt: Date };
+
+/** Newest JSON blob under a prefix (newest uploadedAt wins, pathname breaks ties). */
+function latestJson(blobs: BlobItem[]): BlobItem | null {
+  const jsons = blobs.filter((b) => b.pathname.endsWith(".json"));
+  if (jsons.length === 0) return null;
+  jsons.sort((a, b) => {
+    const t = new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime();
+    return t !== 0 ? t : b.pathname.localeCompare(a.pathname);
+  });
+  return jsons[0];
+}
+
 const PRES_DIR = path.join(DATA_DIR, "presentations");
 const PHOTO_DIR = path.join(DATA_DIR, "photos");
 const ACCT_DIR = path.join(DATA_DIR, "accounts");
@@ -49,17 +71,49 @@ async function ensureLocalDirs() {
 // ---------------------------------------------------------------- accounts
 
 function accountKey(id: string) {
+  return `accounts/${id}/${versionStamp()}.json`;
+}
+
+function legacyAccountKey(id: string) {
   return `accounts/${id}.json`;
+}
+
+/** Delete every blob under a prefix except the one to keep (Blob only). */
+async function deleteBlobsExcept(prefix: string, keepUrl: string | null, onlyJson = false) {
+  const res = await list({ prefix, token: BLOB_TOKEN });
+  for (const b of res.blobs) {
+    if (onlyJson && !b.pathname.endsWith(".json")) continue;
+    if (keepUrl && b.url === keepUrl) continue;
+    try {
+      await del(b.url, { token: BLOB_TOKEN });
+    } catch {
+      // already gone
+    }
+  }
 }
 
 export async function listAccounts(): Promise<Account[]> {
   if (useBlob) {
     const res = await list({ prefix: "accounts/", token: BLOB_TOKEN });
-    const items: Account[] = [];
+    // Group by account id; keep only the newest JSON version per account.
+    const byId = new Map<string, BlobItem>();
     for (const b of res.blobs) {
       if (!b.pathname.endsWith(".json")) continue;
+      const parts = b.pathname.split("/");
+      const id = parts.length === 3 ? parts[1] : parts[1]?.replace(/\.json$/, "");
+      if (!id) continue;
+      const cur = byId.get(id);
+      if (
+        !cur ||
+        new Date(b.uploadedAt).getTime() > new Date(cur.uploadedAt).getTime()
+      ) {
+        byId.set(id, b);
+      }
+    }
+    const items: Account[] = [];
+    for (const b of byId.values()) {
       try {
-        const r = await freshJson(b.url);
+        const r = await fetchJson(b.url);
         if (r.ok) items.push(await r.json());
       } catch {
         // skip unreadable entry
@@ -83,10 +137,17 @@ export async function listAccounts(): Promise<Account[]> {
 
 export async function getAccount(id: string): Promise<Account | null> {
   if (useBlob) {
-    const res = await list({ prefix: accountKey(id), token: BLOB_TOKEN });
-    const blob = res.blobs.find((b) => b.pathname === accountKey(id));
+    // Newest versioned copy first; fall back to the pre-versioning flat key.
+    const res = await list({ prefix: `accounts/${id}/`, token: BLOB_TOKEN });
+    let blob = latestJson(res.blobs as BlobItem[]);
+    if (!blob) {
+      const legacy = await list({ prefix: legacyAccountKey(id), token: BLOB_TOKEN });
+      blob =
+        (legacy.blobs as BlobItem[]).find((b) => b.pathname === legacyAccountKey(id)) ||
+        null;
+    }
     if (!blob) return null;
-    const r = await freshJson(blob.url);
+    const r = await fetchJson(blob.url);
     if (!r.ok) return null;
     return (await r.json()) as Account;
   }
@@ -108,17 +169,28 @@ export async function getAccountByName(name: string): Promise<Account | null> {
 
 export async function saveAccount(a: Account): Promise<void> {
   if (useBlob) {
-    await put(accountKey(a.id), JSON.stringify(a), {
+    const key = accountKey(a.id);
+    const saved = await put(key, JSON.stringify(a), {
       access: "public",
       contentType: "application/json",
       addRandomSuffix: false,
       allowOverwrite: true,
-      // The JSON is overwritten on every save: a cached copy would be
-      // served stale, and the next save would then merge/rename against
-      // old data (live bug found 2026-12-11). Never cache it.
+      // A fresh pathname is never cached stale; max-age 0 as well.
       cacheControlMaxAge: 0,
       token: BLOB_TOKEN,
     });
+    // Remove older versions (and the legacy flat key) now the new copy is live.
+    await deleteBlobsExcept(`accounts/${a.id}/`, saved.url, true);
+    const legacy = await list({ prefix: legacyAccountKey(a.id), token: BLOB_TOKEN });
+    for (const b of legacy.blobs) {
+      if (b.pathname === legacyAccountKey(a.id)) {
+        try {
+          await del(b.url, { token: BLOB_TOKEN });
+        } catch {
+          // already gone
+        }
+      }
+    }
     return;
   }
   await ensureLocalDirs();
@@ -130,8 +202,17 @@ export async function deleteAccount(id: string): Promise<void> {
   const mine = (await listPresentations()).filter((p) => p.accountId === id);
   for (const p of mine) await deletePresentation(p.id);
   if (useBlob) {
-    const res = await list({ prefix: accountKey(id), token: BLOB_TOKEN });
-    for (const b of res.blobs) await del(b.url, { token: BLOB_TOKEN });
+    await deleteBlobsExcept(`accounts/${id}/`, null);
+    const legacy = await list({ prefix: legacyAccountKey(id), token: BLOB_TOKEN });
+    for (const b of legacy.blobs) {
+      if (b.pathname === legacyAccountKey(id)) {
+        try {
+          await del(b.url, { token: BLOB_TOKEN });
+        } catch {
+          // already gone
+        }
+      }
+    }
     return;
   }
   await fs.rm(path.join(ACCT_DIR, `${id}.json`), { force: true });
@@ -141,18 +222,125 @@ export function newId(): string {
   return randomUUID();
 }
 
+// ------------------------------------------------------- admin PIN lock ---
+
+export interface AdminPinLock {
+  failures: number;
+  lockedUntil: number; // epoch ms; 0 = not locked
+}
+
+function adminPinLockKey() {
+  return `admin/pin-lock/${versionStamp()}.json`;
+}
+
+function legacyAdminPinLockKey() {
+  return `admin/pin-lock.json`;
+}
+
+/** Brute-force counter for the admin PIN (Blob-backed, survives instances). */
+export async function getAdminPinLock(): Promise<AdminPinLock> {
+  const empty: AdminPinLock = { failures: 0, lockedUntil: 0 };
+  if (useBlob) {
+    const res = await list({ prefix: "admin/pin-lock/", token: BLOB_TOKEN });
+    let blob = latestJson(res.blobs as BlobItem[]);
+    if (!blob) {
+      const legacy = await list({ prefix: legacyAdminPinLockKey(), token: BLOB_TOKEN });
+      blob =
+        (legacy.blobs as BlobItem[]).find(
+          (b) => b.pathname === legacyAdminPinLockKey()
+        ) || null;
+    }
+    if (!blob) return empty;
+    try {
+      const r = await fetchJson(blob.url);
+      if (!r.ok) return empty;
+      const data = (await r.json()) as Partial<AdminPinLock>;
+      return {
+        failures: typeof data.failures === "number" ? data.failures : 0,
+        lockedUntil: typeof data.lockedUntil === "number" ? data.lockedUntil : 0,
+      };
+    } catch {
+      return empty;
+    }
+  }
+  try {
+    const raw = await fs.readFile(
+      path.join(DATA_DIR, "admin-pin-lock.json"),
+      "utf-8"
+    );
+    const data = JSON.parse(raw) as Partial<AdminPinLock>;
+    return {
+      failures: typeof data.failures === "number" ? data.failures : 0,
+      lockedUntil: typeof data.lockedUntil === "number" ? data.lockedUntil : 0,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export async function saveAdminPinLock(state: AdminPinLock): Promise<void> {
+  if (useBlob) {
+    const saved = await put(adminPinLockKey(), JSON.stringify(state), {
+      access: "public",
+      contentType: "application/json",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      cacheControlMaxAge: 0,
+      token: BLOB_TOKEN,
+    });
+    await deleteBlobsExcept("admin/pin-lock/", saved.url, true);
+    const legacy = await list({ prefix: legacyAdminPinLockKey(), token: BLOB_TOKEN });
+    for (const b of legacy.blobs) {
+      if (b.pathname === legacyAdminPinLockKey()) {
+        try {
+          await del(b.url, { token: BLOB_TOKEN });
+        } catch {
+          // already gone
+        }
+      }
+    }
+    return;
+  }
+  await ensureLocalDirs();
+  await fs.writeFile(
+    path.join(DATA_DIR, "admin-pin-lock.json"),
+    JSON.stringify(state),
+    "utf-8"
+  );
+}
+
 function blobKey(id: string) {
+  return `presentations/${id}/${versionStamp()}.json`;
+}
+
+function legacyBlobKey(id: string) {
   return `presentations/${id}.json`;
 }
 
 export async function listPresentations(): Promise<Presentation[]> {
   if (useBlob) {
     const res = await list({ prefix: "presentations/", token: BLOB_TOKEN });
-    const items: Presentation[] = [];
+    // Group by presentation id; keep only the newest JSON version per id.
+    // Photo files live under the same prefix but never end in .json.
+    const byId = new Map<string, BlobItem>();
     for (const b of res.blobs) {
       if (!b.pathname.endsWith(".json")) continue;
+      const parts = b.pathname.split("/");
+      const id =
+        parts.length === 3 ? parts[1] : parts[1]?.replace(/\.json$/, "");
+      if (!id) continue;
+      const cur = byId.get(id);
+      if (
+        !cur ||
+        new Date(b.uploadedAt).getTime() > new Date(cur.uploadedAt).getTime()
+      ) {
+        byId.set(id, b);
+      }
+    }
+    const items: Presentation[] = [];
+    for (const b of byId.values()) {
       try {
-        const r = await freshJson(b.url);
+        const r = await fetchJson(b.url);
         if (r.ok) items.push(normalizePresentation(await r.json()));
       } catch {
         // skip unreadable entry
@@ -179,10 +367,17 @@ export async function listPresentations(): Promise<Presentation[]> {
 
 export async function getPresentation(id: string): Promise<Presentation | null> {
   if (useBlob) {
-    const res = await list({ prefix: blobKey(id), token: BLOB_TOKEN });
-    const blob = res.blobs.find((b) => b.pathname === blobKey(id));
+    // Newest versioned copy first; fall back to the pre-versioning flat key.
+    const res = await list({ prefix: `presentations/${id}/`, token: BLOB_TOKEN });
+    let blob = latestJson(res.blobs as BlobItem[]);
+    if (!blob) {
+      const legacy = await list({ prefix: legacyBlobKey(id), token: BLOB_TOKEN });
+      blob =
+        (legacy.blobs as BlobItem[]).find((b) => b.pathname === legacyBlobKey(id)) ||
+        null;
+    }
     if (!blob) return null;
-    const r = await freshJson(blob.url);
+    const r = await fetchJson(blob.url);
     if (!r.ok) return null;
     return normalizePresentation(await r.json());
   }
@@ -197,17 +392,29 @@ export async function getPresentation(id: string): Promise<Presentation | null> 
 export async function savePresentation(p: Presentation): Promise<void> {
   p.updatedAt = new Date().toISOString();
   if (useBlob) {
-    await put(blobKey(p.id), JSON.stringify(p), {
+    const key = blobKey(p.id);
+    const saved = await put(key, JSON.stringify(p), {
       access: "public",
       contentType: "application/json",
       addRandomSuffix: false,
       allowOverwrite: true,
-      // The JSON is overwritten on every save: a cached copy would be
-      // served stale, and the next save would then merge/rename against
-      // old data (live bug found 2026-12-11). Never cache it.
+      // A fresh pathname is never cached stale; max-age 0 as well.
       cacheControlMaxAge: 0,
       token: BLOB_TOKEN,
     });
+    // Remove older JSON versions (never photos — only .json) and the
+    // legacy flat key, now the new copy is live.
+    await deleteBlobsExcept(`presentations/${p.id}/`, saved.url, true);
+    const legacy = await list({ prefix: legacyBlobKey(p.id), token: BLOB_TOKEN });
+    for (const b of legacy.blobs) {
+      if (b.pathname === legacyBlobKey(p.id)) {
+        try {
+          await del(b.url, { token: BLOB_TOKEN });
+        } catch {
+          // already gone
+        }
+      }
+    }
     return;
   }
   await ensureLocalDirs();
@@ -216,9 +423,17 @@ export async function savePresentation(p: Presentation): Promise<void> {
 
 export async function deletePresentation(id: string): Promise<void> {
   if (useBlob) {
-    const res = await list({ prefix: `presentations/${id}`, token: BLOB_TOKEN });
-    for (const b of res.blobs) {
-      await del(b.url, { token: BLOB_TOKEN });
+    // JSON versions + legacy key + photos all live under this id.
+    await deleteBlobsExcept(`presentations/${id}/`, null);
+    const legacy = await list({ prefix: legacyBlobKey(id), token: BLOB_TOKEN });
+    for (const b of legacy.blobs) {
+      if (b.pathname === legacyBlobKey(id)) {
+        try {
+          await del(b.url, { token: BLOB_TOKEN });
+        } catch {
+          // already gone
+        }
+      }
     }
     return;
   }
