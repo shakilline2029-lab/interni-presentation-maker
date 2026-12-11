@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import AppLogo from "@/components/AppLogo";
 import type { Presentation } from "@/lib/types";
 import { filledUnitCount, photoCount, sectionCount } from "@/lib/types";
 import { useGuide } from "@/components/GuideProvider";
@@ -124,7 +125,9 @@ export default function Home() {
     return (
       <div>
         <div className="mx-auto max-w-xl rounded-2xl bg-white p-6 shadow-sm sm:p-8" data-guide="auth-form">
-          <p className="text-center text-4xl">🌾</p>
+          <div className="flex justify-center">
+            <AppLogo className="h-16 w-16 drop-shadow" />
+          </div>
           <h1 className="font-serif-bn mt-3 text-center text-2xl font-bold text-[#123D16]">
             ইন্টারনি প্রেজেন্টেশন মেকার
           </h1>
@@ -158,14 +161,14 @@ export default function Home() {
             <button
               type="submit"
               disabled={authBusy}
-              className="w-full rounded-lg bg-[#1B5E20] py-3 font-bold text-white shadow hover:bg-[#14532D] disabled:opacity-60"
+              className="btn-primary w-full py-3"
             >
               {authBusy ? "অপেক্ষা করুন…" : "অ্যাকাউন্ট তৈরি করুন"}
             </button>
           </form>
           <button
             onClick={() => guide.startGuide(HOME_GUIDE_STEPS)}
-            className="mt-4 w-full rounded-lg border border-[#1B5E20]/30 py-2.5 text-sm font-bold text-[#1B5E20] hover:bg-green-50"
+            className="btn-ghost mt-4 w-full py-2.5 text-sm"
           >
             🔊 গাইড শুনুন — অ্যাপটি কীভাবে ব্যবহার করবেন
           </button>
@@ -188,7 +191,7 @@ export default function Home() {
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => guide.startGuide(HOME_GUIDE_STEPS_AFTER_ACCOUNT)}
-            className="rounded-lg border border-[#1B5E20]/30 bg-white px-4 py-2.5 text-sm font-bold text-[#1B5E20] hover:bg-green-50"
+            className="btn-ghost px-4 py-2.5 text-sm"
           >
             🔊 গাইড শুনুন
           </button>
@@ -196,7 +199,7 @@ export default function Home() {
             onClick={createNew}
             disabled={creating}
             data-guide="new-presentation"
-            className="rounded-lg bg-[#1B5E20] px-5 py-2.5 font-semibold text-white shadow hover:bg-[#14532D] disabled:opacity-60"
+            className="btn-primary px-5 py-2.5"
           >
             {creating ? "তৈরি হচ্ছে…" : "+ নতুন প্রেজেন্টেশন"}
           </button>
@@ -242,7 +245,7 @@ export default function Home() {
             <div className="mt-4 flex gap-2">
               <Link
                 href={`/editor/${p.id}`}
-                className="rounded-lg bg-[#1B5E20] px-4 py-2 text-sm font-semibold text-white hover:bg-[#14532D]"
+                className="btn-primary px-4 py-2 text-sm"
               >
                 খুলুন
               </Link>
@@ -293,7 +296,7 @@ export default function Home() {
             <div className="mt-4">
               <Link
                 href={`/editor/${p.id}`}
-                className="rounded-lg bg-[#1B5E20] px-4 py-2 text-sm font-semibold text-white hover:bg-[#14532D]"
+                className="btn-primary px-4 py-2 text-sm"
               >
                 দেখুন
               </Link>

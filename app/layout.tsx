@@ -23,6 +23,7 @@ export const metadata: Metadata = {
   title: "ইন্টারনি প্রেজেন্টেশন মেকার",
   description:
     "মাঠ সংযুক্তি প্রশিক্ষণের প্রেজেন্টেশন তৈরি করুন — শিক্ষার্থীর তথ্য, ১৬টি ইউনিট, ছবি ও ডিজাইন।",
+  icons: { icon: "/favicon.svg" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

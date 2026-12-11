@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getPresentation, savePresentation, storageReady } from "@/lib/store";
 import { sessionAccount } from "@/lib/auth";
+import { sectionSlides } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,6 +24,18 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
   }
   if (!p.studentName.trim()) {
     return NextResponse.json({ error: "আগে শিক্ষার্থীর নাম লিখুন।" }, { status: 400 });
+  }
+  // Every file is tracked by name + roll, so a submission without a roll
+  // cannot be identified later. And a submission with no work at all has
+  // nothing to build a presentation from.
+  if (!p.roll.trim()) {
+    return NextResponse.json({ error: "আগে রোল নম্বর লিখুন।" }, { status: 400 });
+  }
+  if (sectionSlides(p).length === 0) {
+    return NextResponse.json(
+      { error: "অন্তত একটি ইউনিটে একটি কাজ (সেকশন) যোগ করুন।" },
+      { status: 400 }
+    );
   }
   p.status = "submitted";
   await savePresentation(p);

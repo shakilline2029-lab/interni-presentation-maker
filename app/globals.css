@@ -15,8 +15,84 @@ html {
 }
 
 body {
-  background: #f6f8f6;
+  background: linear-gradient(180deg, #f7f9f6 0%, #f1f5f1 100%);
+  background-attachment: fixed;
   color: #1f2937;
+}
+
+/* Shared buttons — one professional system for the whole app.
+   Primary: deep-green gradient with a soft shadow and a gentle lift on
+   hover, a press scale on tap, and a gold focus ring. Secondary: white
+   with a green edge. Ghost: soft green outline on white. */
+.btn-primary,
+.btn-secondary,
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    filter 0.15s ease;
+  cursor: pointer;
+}
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-ghost:focus-visible {
+  outline: 2px solid #c9a227;
+  outline-offset: 2px;
+}
+.btn-primary:active,
+.btn-secondary:active,
+.btn-ghost:active {
+  transform: scale(0.98);
+}
+.btn-primary:disabled,
+.btn-secondary:disabled,
+.btn-ghost:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+.btn-primary {
+  background: linear-gradient(180deg, #1e6b24 0%, #1b5e20 55%, #14532d 100%);
+  color: #fff;
+  box-shadow:
+    0 6px 16px rgba(18, 61, 22, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow:
+    0 10px 22px rgba(18, 61, 22, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.btn-secondary {
+  background: #fff;
+  color: #1b5e20;
+  border: 1.5px solid #1b5e20;
+  box-shadow: 0 2px 8px rgba(18, 61, 22, 0.1);
+}
+.btn-secondary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #f2f7f2;
+  box-shadow: 0 6px 14px rgba(18, 61, 22, 0.14);
+}
+.btn-ghost {
+  background: #fff;
+  color: #1b5e20;
+  border: 1.5px solid rgba(27, 94, 32, 0.3);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: #f2f7f2;
+  border-color: rgba(27, 94, 32, 0.55);
 }
 
 /* thin scrollbars for the unit list */
@@ -29,7 +105,9 @@ body {
   border-radius: 8px;
 }
 
-/* Audio-guide highlight: the element the current guide step talks about. */
+/* Audio-guide highlight: the element the current guide step talks about.
+   Deep-green edge with a soft gold glow that pulses — audio + highlight
+   only; there is no popup or caption bubble with the guide. */
 .guide-highlight {
   outline: 3px solid #1b5e20;
   outline-offset: 3px;
@@ -40,10 +118,14 @@ body {
 @keyframes guide-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(27, 94, 32, 0.35);
+    box-shadow:
+      0 0 0 0 rgba(201, 162, 39, 0.35),
+      0 0 0 0 rgba(27, 94, 32, 0.18);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(27, 94, 32, 0.08);
+    box-shadow:
+      0 0 0 5px rgba(201, 162, 39, 0.12),
+      0 0 0 10px rgba(27, 94, 32, 0.06);
   }
 }
 

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getPresentation, savePresentation, putPhoto, storageReady, newId } from "@/lib/store";
 import { sessionAccount } from "@/lib/auth";
-import { photoFileName, photoIndex } from "@/lib/naming";
+import { photoIndex, uniquePhotoName } from "@/lib/naming";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -52,7 +52,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   for (const ph of section.photos) {
     k = Math.max(k, photoIndex(ph.fileName) + 1);
   }
-  const fileName = photoFileName(unitNo, sectionIndex + 1, section.title, k);
+  // Another section in the same unit may share this title — its photos
+  // would get the same name and overwrite these. Bump k until the name is
+  // free anywhere in the unit.
+  const taken = new Set<string>();
+  for (const s of unit.sections) for (const ph of s.photos) taken.add(ph.fileName);
+  const fileName = uniquePhotoName(unitNo, sectionIndex + 1, section.title, k, taken);
   const buffer = Buffer.from(await file.arrayBuffer());
   const url = await putPhoto(id, fileName, buffer, file.type || "image/jpeg");
 

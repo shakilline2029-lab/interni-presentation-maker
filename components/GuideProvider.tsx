@@ -1,10 +1,10 @@
-// Guided audio tour — no separate player bar, no panel, no progress strip.
+// Guided audio tour — no separate player bar, no panel, no progress strip,
+// and NO popup or caption bubble: the guide speaks and highlights only.
 // The ONLY guide UI is one small boxed mic button in the header (top corner):
 // the guide auto-plays by default; tapping the mic mutes it (mic with a
-// slash), tapping again unmutes and resumes the same step. The current
-// step's words appear only as a tiny transient caption next to the element
-// the step talks about, and that element is highlighted. When the guide is
-// muted the audio pauses and the highlight + caption hide; unmuting resumes
+// slash), tapping again unmutes and resumes the same step. The element the
+// step talks about is highlighted and smoothly scrolled into view. When the
+// guide is muted the audio pauses and the highlight hides; unmuting resumes
 // the same step. If a clip cannot play, the browser's Bengali voice reads
 // the step instead; if the browser blocks autoplay, the guide starts on the
 // user's first tap/keypress. A one-off clip (after-submit) can be played
@@ -19,7 +19,7 @@
 //   the user just opened — but only when the guide was on a DIFFERENT tab,
 //   so it never yanks the user back while they work inside one tab.
 // - If the clip AND the Bengali-voice fallback both fail, the guide stays
-//   on the step (caption still visible) instead of racing through the list
+//   on the step (the highlight stays up) instead of racing through the list
 //   and switching tabs.
 // - When a page registers its guide, a guide still running from ANOTHER
 //   page is stopped, so editor narration never plays on the home page.
@@ -85,10 +85,10 @@ export default function GuideProvider({ children }: { children: ReactNode }) {
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [oneOff, setOneOff] = useState<GuideStep | null>(null);
-  const [caption, setCaption] = useState<{ top: number; left: number; width: number } | null>(null);
   const [needsGesture, setNeedsGesture] = useState(false);
   const [playNonce, setPlayNonce] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
   const indexRef = useRef(0);
   const stepsRef = useRef<GuideStep[] | null>(null);
   const onStepActivateRef = useRef<((step: GuideStep) => void) | undefined>(undefined);
@@ -110,62 +110,46 @@ export default function GuideProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearHighlight = useCallback(() => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = null;
+    }
     document.querySelectorAll(".guide-highlight").forEach((el) => {
       el.classList.remove("guide-highlight");
     });
-    setCaption(null);
   }, []);
 
-  const positionCaption = useCallback((selector?: string) => {
-    if (!selector) {
-      setCaption(null);
-      return;
-    }
-    const el = document.querySelector(selector);
-    if (!el) {
-      setCaption(null);
-      return;
-    }
-    const r = el.getBoundingClientRect();
-    const width = Math.min(300, window.innerWidth - 16);
-    const height = 132;
-    let top = r.bottom + 10;
-    if (top + height > window.innerHeight) top = Math.max(8, r.top - height - 10);
-    const left = Math.min(Math.max(8, r.left), window.innerWidth - width - 8);
-    setCaption({ top, left, width });
-  }, []);
-
+  /**
+   * Highlight the step's element and smoothly scroll it into view. A step
+   * often switches the editor tab or opens a unit first, so its element may
+   * not exist in the DOM yet when the step starts — retry a few times until
+   * it appears, so every step really scrolls to its element.
+   */
   const highlightStep = useCallback(
     (s: GuideStep) => {
       clearHighlight();
       if (!s.target) return;
-      const el = document.querySelector(s.target);
-      if (!el) return;
-      el.classList.add("guide-highlight");
-      try {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      } catch {
-        // ignore
-      }
-      positionCaption(s.target);
+      let attempt = 0;
+      const tryHighlight = () => {
+        const el = document.querySelector(s.target as string);
+        if (el) {
+          el.classList.add("guide-highlight");
+          try {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        attempt += 1;
+        if (attempt < 6) {
+          highlightTimerRef.current = window.setTimeout(tryHighlight, 300);
+        }
+      };
+      tryHighlight();
     },
-    [clearHighlight, positionCaption]
+    [clearHighlight]
   );
-
-  // Keep the caption glued to its element while the page scrolls/resizes.
-  useEffect(() => {
-    if (!caption) return;
-    const onMove = () => {
-      const s = oneOff ?? stepsRef.current?.[indexRef.current];
-      if (s) positionCaption(s.target);
-    };
-    window.addEventListener("scroll", onMove, true);
-    window.addEventListener("resize", onMove);
-    return () => {
-      window.removeEventListener("scroll", onMove, true);
-      window.removeEventListener("resize", onMove);
-    };
-  }, [caption, oneOff, positionCaption]);
 
   const stopAudio = useCallback(() => {
     audioRef.current?.pause();
@@ -215,10 +199,10 @@ export default function GuideProvider({ children }: { children: ReactNode }) {
     advance();
   }, [oneOff, advance]);
 
-  /** Both the clip and the voice fallback failed: stay on the step (the caption stays visible) instead of racing on. */
+  /** Both the clip and the voice fallback failed: stay on the step (the highlight stays up) instead of racing on. */
   const stayOnStep = useCallback(() => {
-    // Intentionally empty — keep `playing` true so the caption stays up;
-    // the user reads the step and moves on with the buttons/tabs.
+    // Intentionally empty — keep `playing` true so the highlight stays up;
+    // the user hears the step when they move on with the buttons/tabs.
   }, []);
 
   const speakFallback = useCallback(
@@ -298,6 +282,9 @@ export default function GuideProvider({ children }: { children: ReactNode }) {
   // Stop everything on unmount.
   useEffect(() => {
     return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
       audioRef.current?.pause();
       try {
         window.speechSynthesis.cancel();
@@ -402,7 +389,7 @@ export default function GuideProvider({ children }: { children: ReactNode }) {
       // ignore
     }
     if (next) {
-      // Muted: stop the sound and hide the highlight + caption.
+      // Muted: stop the sound and hide the highlight.
       stopAudio();
       clearHighlight();
       setPlaying(false);
@@ -473,31 +460,10 @@ export default function GuideProvider({ children }: { children: ReactNode }) {
     ]
   );
 
-  const captionText = step ? step.text : "";
-  const captionShort = captionText.length > 110 ? `${captionText.slice(0, 110)}…` : captionText;
-
   return (
     <GuideContext.Provider value={value}>
       {children}
       <audio ref={audioRef} onEnded={handleEnded} onError={handleAudioError} preload="auto" className="hidden" />
-      {caption && step && !muted && playing && !oneOff && (
-        <div
-          className="fixed z-[60] rounded-xl border border-[#1B5E20]/40 bg-white p-3 shadow-xl"
-          style={{ top: caption.top, left: caption.left, width: caption.width }}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <p className="font-serif-bn text-sm font-bold text-[#123D16]">{step.title}</p>
-            <button
-              onClick={closeGuide}
-              aria-label="গাইড বন্ধ করুন"
-              className="pointer-events-auto shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600 hover:bg-gray-200"
-            >
-              ✕
-            </button>
-          </div>
-          <p className="pointer-events-none mt-1 text-xs leading-relaxed text-gray-600">{captionShort}</p>
-        </div>
-      )}
     </GuideContext.Provider>
   );
 }

@@ -71,10 +71,40 @@ export default function Editor() {
           const data = await res.json().catch(() => ({}));
           setSaveState(res.ok ? "saved" : "error");
           // Apply the server copy (it may have renamed photos after a
-          // section-title change) — but only if the user hasn't typed
-          // anything newer since this save started.
-          if (res.ok && data.presentation && gen !== undefined && gen === editGen.current) {
-            setP(data.presentation);
+          // section-title change). When no newer edit happened, take the
+          // whole server copy. When a newer edit DID happen while this save
+          // was in flight, the full copy is stale — but the server's photo
+          // renames still happened, so merge just the photo file names and
+          // URLs into the current state. Without this merge the local state
+          // would keep pointing at old file names the server already
+          // renamed (and deleted), leaving broken photo links.
+          if (res.ok && data.presentation) {
+            const server = data.presentation as Presentation;
+            if (gen !== undefined && gen === editGen.current) {
+              setP(server);
+            } else {
+              const serverPhotos = new Map<string, { fileName: string; url: string }>();
+              for (const u of server.units)
+                for (const s of u.sections)
+                  for (const ph of s.photos)
+                    serverPhotos.set(ph.id, { fileName: ph.fileName, url: ph.url });
+              setP((cur) => {
+                if (!cur) return cur;
+                return {
+                  ...cur,
+                  units: cur.units.map((u) => ({
+                    ...u,
+                    sections: u.sections.map((s) => ({
+                      ...s,
+                      photos: s.photos.map((ph) => {
+                        const sp = serverPhotos.get(ph.id);
+                        return sp ? { ...ph, fileName: sp.fileName, url: sp.url } : ph;
+                      }),
+                    })),
+                  })),
+                };
+              });
+            }
           }
         } catch {
           setSaveState("error");
@@ -343,7 +373,7 @@ export default function Editor() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => guide.startGuide(EDITOR_GUIDE_STEPS, handleGuideStep)}
-            className="rounded-lg border border-[#1B5E20]/30 bg-white px-3 py-1.5 text-xs font-bold text-[#1B5E20] hover:bg-green-50"
+            className="btn-ghost px-3 py-1.5 text-xs"
           >
             🔊 গাইড শুনুন
           </button>
@@ -392,7 +422,7 @@ export default function Editor() {
                 placeholder="যেমন: আবিদ হোসেন দুলোক" />
             </div>
             <div>
-              <label className={labelCls}>রোল</label>
+              <label className={labelCls}>রোল *</label>
               <input className={inputCls} value={p.roll}
                 onChange={(e) => update((e2) => ({ ...e2, roll: e.target.value }))}
                 placeholder="যেমন: ২৫৩৪২৬" />
@@ -477,7 +507,7 @@ export default function Editor() {
           </div>
 
           <button onClick={() => { setStep(1); guide.jumpGuideToTab(1); }}
-            className="mt-8 rounded-lg bg-[#1B5E20] px-6 py-3 font-semibold text-white hover:bg-[#14532D]">
+            className="btn-primary mt-8 px-6 py-3">
             পরের ধাপ: ইউনিট →
           </button>
         </div>
@@ -677,9 +707,9 @@ export default function Editor() {
                     <button
                       onClick={() => addSection(u.no)}
                       data-guide={u.no === 1 ? "add-section" : undefined}
-                      className="w-full rounded-xl border-2 border-dashed border-[#1B5E20]/50 px-4 py-3 text-sm font-bold text-[#1B5E20] hover:bg-green-50"
+                      className="w-full rounded-xl border-2 border-dashed border-[#1B5E20]/50 px-4 py-3 text-sm font-bold text-[#1B5E20] transition hover:border-[#1B5E20] hover:bg-green-50 active:scale-[0.99]"
                     >
-                      + আরেকটি কাজ যোগ করুন
+                      {secCount === 0 ? "+ একটি কাজ যোগ করুন" : "+ আরেকটি কাজ যোগ করুন"}
                     </button>
                   </div>
                 )}
@@ -687,7 +717,7 @@ export default function Editor() {
             );
           })}
           <button onClick={() => { setStep(2); guide.jumpGuideToTab(2); }}
-            className="mt-2 rounded-lg bg-[#1B5E20] px-6 py-3 font-semibold text-white hover:bg-[#14532D]">
+            className="btn-primary mt-2 px-6 py-3">
             পরের ধাপ: ডিজাইন →
           </button>
         </div>
@@ -732,7 +762,7 @@ export default function Editor() {
             ))}
           </div>
           <button onClick={() => { setStep(3); guide.jumpGuideToTab(3); }}
-            className="mt-8 rounded-lg bg-[#1B5E20] px-6 py-3 font-semibold text-white hover:bg-[#14532D]">
+            className="btn-primary mt-8 px-6 py-3">
             পরের ধাপ: প্রিভিউ →
           </button>
         </div>
@@ -751,37 +781,52 @@ export default function Editor() {
             <button
               onClick={downloadDemo}
               disabled={demoBusy}
-              className="mt-3 rounded-lg bg-white px-4 py-2 text-sm font-bold text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100 disabled:opacity-60"
+              className="btn-secondary mt-3 px-4 py-2 text-sm"
             >
-              {demoBusy ? "তৈরি হচ্ছে…" : "⬇ ডেমো PPTX ডাউনলোড করুন"}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m6 11 6 6 6-6" />
+                <path d="M4 21h16" />
+              </svg>
+              {demoBusy ? "তৈরি হচ্ছে…" : "ডেমো PPTX ডাউনলোড করুন"}
             </button>
           </div>
           <SlidePreview p={p} />
         </div>
       )}
 
-      {/* Persistent bottom bar */}
-      <div className="sticky bottom-0 mt-6 rounded-2xl bg-white/95 p-4 shadow-lg ring-1 ring-gray-200 backdrop-blur">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-gray-600">
+      {/* Persistent bottom bar — the two actions, with clear hierarchy:
+          জমা দিন is the primary green action, ডেমো ডাউনলোড the secondary. */}
+      <div className="sticky bottom-0 z-30 mt-8 overflow-hidden rounded-3xl border border-[#1B5E20]/10 bg-white/95 shadow-[0_12px_36px_rgba(18,61,22,0.18)] backdrop-blur">
+        <div className="h-1 bg-gradient-to-r from-[#1B5E20] via-[#C9A227] to-[#1B5E20]" />
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+          <p className="max-w-md text-sm leading-relaxed text-gray-600">
             {p.status === "submitted"
               ? "জমা দেওয়া হয়েছে। কিছু বদলালে আবার জমা দিতে হবে।"
-              : "সব তথ্য ঠিক থাকলে নিচের বোতামে চাপ দিয়ে জমা দিন।"}
+              : "সব তথ্য ঠিক থাকলে জমা দিন — তারপর হোয়াটসঅ্যাপে ফাইল সংগ্রহ করুন।"}
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={downloadDemo}
               disabled={demoBusy}
-              className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+              className="btn-secondary px-4 py-3 text-sm"
             >
-              ডেমো PPTX
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m6 11 6 6 6-6" />
+                <path d="M4 21h16" />
+              </svg>
+              {demoBusy ? "তৈরি হচ্ছে…" : "ডেমো ডাউনলোড"}
             </button>
             <button
               onClick={submit}
               disabled={submitting}
               data-guide="submit"
-              className="rounded-lg bg-[#1B5E20] px-6 py-2.5 font-bold text-white shadow hover:bg-[#14532D] disabled:opacity-60"
+              className="btn-primary px-7 py-3 text-base"
             >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
               {submitting ? "জমা হচ্ছে…" : p.status === "submitted" ? "আবার জমা দিন" : "জমা দিন"}
             </button>
           </div>

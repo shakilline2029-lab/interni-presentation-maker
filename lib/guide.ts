@@ -1,11 +1,11 @@
 // Step-by-step audio guide (Bengali narration, one clip per step).
 //
 // The voice clips live in public/audio/ (generated with the spoken-audio
-// skill, friendly professional Bengali voice). Each step also shows its text
-// on screen, so the guide still works when audio cannot play. `target` is a
-// CSS selector for the UI element the step talks about — the guide highlights
-// it. `gotoStep` / `openUnit` tell the editor which tab / unit to show for
-// the step.
+// skill, friendly professional Bengali voice). `target` is a CSS selector
+// for the UI element the step talks about — the guide highlights it and
+// smoothly scrolls it into view. There is NO popup or on-screen caption
+// with the guide: audio + highlight only. `gotoStep` / `openUnit` tell the
+// editor which tab / unit to show for the step.
 //
 // `waitForUser` — the guide PAUSES at this step when its clip ends instead
 // of auto-advancing: the user is in the middle of doing something (filling

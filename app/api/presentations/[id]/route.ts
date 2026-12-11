@@ -9,7 +9,7 @@ import {
 import { sessionAccount } from "@/lib/auth";
 import type { Presentation } from "@/lib/types";
 import { normalizePresentation } from "@/lib/types";
-import { photoFileName, photoIndex } from "@/lib/naming";
+import { photoIndex, uniquePhotoName } from "@/lib/naming";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -68,6 +68,11 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
   // If a section's title changed, rename its photos so the stored file name
   // keeps matching the section title (unit-<u>-<title-slug>-<k>.jpg).
   // A failed rename keeps the old name — never lose a photo over a rename.
+  // Names are also kept unique across the whole presentation: two sections
+  // with the same title must not rename their photos onto each other.
+  const takenNames = new Set<string>();
+  for (const u of updated.units)
+    for (const s of u.sections) for (const ph of s.photos) takenNames.add(ph.fileName);
   for (const unit of updated.units) {
     const oldUnit = existing.units.find((u) => u.no === unit.no);
     for (let si = 0; si < unit.sections.length; si++) {
@@ -76,12 +81,19 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       if (!oldSection || oldSection.title === section.title) continue;
       for (const ph of section.photos) {
         const k = photoIndex(ph.fileName) || 1;
-        const newName = photoFileName(unit.no, si + 1, section.title, k);
-        if (newName === ph.fileName) continue;
+        takenNames.delete(ph.fileName);
+        const newName = uniquePhotoName(unit.no, si + 1, section.title, k, takenNames);
+        if (newName === ph.fileName) {
+          takenNames.add(ph.fileName);
+          continue;
+        }
         const newUrl = await renamePhotoFile(id, ph.fileName, newName, ph.url);
         if (newUrl) {
+          takenNames.add(newName);
           ph.fileName = newName;
           ph.url = newUrl;
+        } else {
+          takenNames.add(ph.fileName);
         }
       }
     }

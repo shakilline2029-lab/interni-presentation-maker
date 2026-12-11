@@ -7,6 +7,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import AppLogo from "@/components/AppLogo";
 import { APP_LOCK_CODE } from "@/lib/lock";
 
 const UNLOCK_KEY = "ipm_unlocked";
@@ -58,7 +59,9 @@ export default function LockGate({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-[70vh] items-center justify-center px-4 py-10">
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-sm sm:p-8">
-        <p className="text-center text-4xl">🌾</p>
+        <div className="flex justify-center">
+          <AppLogo className="h-16 w-16 drop-shadow" />
+        </div>
         <h1 className="font-serif-bn mt-3 text-center text-2xl font-bold text-[#123D16]">
           ইন্টারনি প্রেজেন্টেশন মেকার
         </h1>
@@ -91,7 +94,7 @@ export default function LockGate({ children }: { children: ReactNode }) {
           )}
           <button
             type="submit"
-            className="mt-4 w-full rounded-lg bg-[#1B5E20] py-3 font-bold text-white shadow hover:bg-[#14532D]"
+            className="btn-primary mt-4 w-full py-3"
           >
             অ্যাপটি খুলুন
           </button>

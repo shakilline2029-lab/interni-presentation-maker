@@ -1,13 +1,15 @@
-// App header: logos + title, a small logout button (no account profile
-// is shown), and the one small boxed mic button (top-right corner) that
-// controls the audio guide: the guide auto-plays by default; tapping the
-// mic mutes it (mic with a slash), tapping again unmutes and resumes.
-// No other guide UI exists.
+// App header: the coded app logo + title, a small logout button (no
+// account profile is shown), and the one small boxed mic button (top-right
+// corner) that controls the audio guide: the guide auto-plays by default;
+// tapping the mic mutes it (mic with a slash), tapping again unmutes and
+// resumes. No other guide UI exists. The government / DAE logos are NOT
+// used here — they belong to the presentation itself, not the app brand.
 
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import AppLogo from "@/components/AppLogo";
 import { useGuide } from "@/components/GuideProvider";
 
 interface Me {
@@ -68,9 +70,9 @@ export default function Header() {
   }
 
   return (
-    <header className="bg-[#1B5E20] text-white">
+    <header className="bg-gradient-to-r from-[#123D16] via-[#1B5E20] to-[#14532D] text-white shadow-md">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-        <img src="/govt-logo.png" alt="সরকারি লোগো" className="h-10 w-10 rounded-full bg-white object-cover" />
+        <AppLogo className="h-11 w-11 shrink-0 drop-shadow" />
         <Link href="/" className="min-w-0">
           <p className="font-serif-bn truncate text-lg font-bold leading-tight">
             ইন্টারনি প্রেজেন্টেশন মেকার
@@ -79,7 +81,7 @@ export default function Header() {
             মাঠ সংযুক্তি প্রশিক্ষণ • কৃষি প্রশিক্ষণ ইনস্টিটিউট, দৌলতপুর, খুলনা
           </p>
         </Link>
-        <img src="/dae-logo.png" alt="কৃষি সম্প্রসারণ অধিদপ্তর" className="ml-auto h-10 w-10 rounded-full bg-white object-cover" />
+        <span className="ml-auto" />
         {me && (
           <button
             onClick={logout}

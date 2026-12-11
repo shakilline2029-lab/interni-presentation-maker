@@ -34,3 +34,27 @@ export function photoIndex(fileName: string): number {
   const m = fileName.match(/-(\d+)\.jpg$/);
   return m ? Number(m[1]) : 0;
 }
+
+/**
+ * A canonical name that no other photo already uses. Two sections in the
+ * same unit can have the SAME title (e.g. two "পার্চিং" tasks) — without
+ * this, their photos would get identical file names and overwrite each
+ * other in storage. The normal case is unchanged (the first free k); only a
+ * real collision bumps k, so the naming rule unit-<u>-<title>-<k>.jpg stays
+ * exactly as agreed.
+ */
+export function uniquePhotoName(
+  unitNo: number,
+  sectionIndex: number,
+  title: string,
+  k: number,
+  taken: Set<string>
+): string {
+  let n = Math.max(1, k);
+  let name = photoFileName(unitNo, sectionIndex, title, n);
+  while (taken.has(name)) {
+    n += 1;
+    name = photoFileName(unitNo, sectionIndex, title, n);
+  }
+  return name;
+}
