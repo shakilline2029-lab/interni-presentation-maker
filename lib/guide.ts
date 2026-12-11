@@ -152,11 +152,11 @@ export const EDITOR_GUIDE_STEPS: GuideStep[] = [
   {
     id: "submit",
     title: "জমা দিন",
-    text: "সব ঠিক থাকলে নিচের জমা দিন বোতামে চাপ দিন। আপনার তথ্য সার্ভারে জমা হয়ে যাবে।",
+    text: "সব ঠিক থাকলে প্রিভিউর একদম নিচে জমা দিন বোতামে চাপ দিন। আপনার তথ্য সার্ভারে জমা হয়ে যাবে।",
     audio: "/audio/guide-13-submit.mp3",
     target: '[data-guide="submit"]',
-    // The submit button sits in the persistent bottom bar, but the user
-    // should be on the Preview tab to check the slides before submitting.
+    // The submit button lives at the bottom of the Preview step (step 3) —
+    // the user should be on the Preview tab to check the slides first.
     gotoStep: 3,
   },
   {

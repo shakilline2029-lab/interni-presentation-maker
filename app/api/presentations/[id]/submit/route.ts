@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getPresentation, savePresentation, storageReady } from "@/lib/store";
 import { sessionAccount } from "@/lib/auth";
-import { sectionSlides } from "@/lib/types";
+import { filledUnitCount, MIN_FILLED_UNITS, sectionSlides, toBengaliDigits } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,14 +26,19 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     return NextResponse.json({ error: "আগে শিক্ষার্থীর নাম লিখুন।" }, { status: 400 });
   }
   // Every file is tracked by name + roll, so a submission without a roll
-  // cannot be identified later. And a submission with no work at all has
-  // nothing to build a presentation from.
+  // cannot be identified later. And a submission with barely any work is
+  // not acceptable at all — missing 2–3 units is fine, but fewer than
+  // MIN_FILLED_UNITS units done means the student must go back and
+  // complete more first.
   if (!p.roll.trim()) {
     return NextResponse.json({ error: "আগে রোল নম্বর লিখুন।" }, { status: 400 });
   }
-  if (sectionSlides(p).length === 0) {
+  const filled = filledUnitCount(p);
+  if (sectionSlides(p).length === 0 || filled < MIN_FILLED_UNITS) {
     return NextResponse.json(
-      { error: "অন্তত একটি ইউনিটে একটি কাজ (সেকশন) যোগ করুন।" },
+      {
+        error: `কমপক্ষে ${toBengaliDigits(String(MIN_FILLED_UNITS))}টি ইউনিটে কাজ থাকতে হবে — এখন ${toBengaliDigits(String(filled))}টি ইউনিটে কাজ আছে। আরও ইউনিটে কাজ যোগ করে আবার জমা দিন।`,
+      },
       { status: 400 }
     );
   }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import type { Presentation, Section } from "@/lib/types";
-import { filledUnitCount, photoCount, sectionCount, toBengaliDigits } from "@/lib/types";
+import { filledUnitCount, MIN_FILLED_UNITS, photoCount, sectionCount, sectionFilled, toBengaliDigits } from "@/lib/types";
 import { THEMES, COVER_DESIGNS, themeById } from "@/lib/themes";
 import SlidePreview from "@/components/SlidePreview";
 import { useGuide } from "@/components/GuideProvider";
@@ -24,6 +24,7 @@ export default function Editor() {
   const [openUnit, setOpenUnit] = useState<number | null>(1);
   const [uploading, setUploading] = useState<string | null>(null);
   const [submitOpen, setSubmitOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
   const [isOwner, setIsOwner] = useState(true);
@@ -280,10 +281,44 @@ export default function Editor() {
       alert(data.error || "জমা দেওয়া যায়নি।");
       return;
     }
+    setConfirmOpen(false);
     setP(data.presentation);
     setSubmitOpen(true);
     // Play the post-submit audio: how the user will get the file (unless muted).
     guide.playAfterSubmit();
+  }
+
+  // ---- Submit confirmation: what is still missing? ----
+  // The dialog lists, in big clear text, the student-info fields not
+  // filled and the units with no work, and asks whether to submit without
+  // them. Too empty (fewer than MIN_FILLED_UNITS units done, or name/roll
+  // missing) is NOT accepted at all — only the "go back and complete" path.
+  const missingInfo: string[] = [];
+  if (p) {
+    if (!p.studentName.trim()) missingInfo.push("শিক্ষার্থীর নাম");
+    if (!p.roll.trim()) missingInfo.push("রোল নম্বর");
+    if (!p.regNo.trim()) missingInfo.push("রেজিস্ট্রেশন নম্বর");
+    if (!p.session.trim()) missingInfo.push("সেশন");
+  }
+  const emptyUnits: number[] = p
+    ? p.units.filter((u) => !u.sections.some(sectionFilled)).map((u) => u.no)
+    : [];
+  const filledUnits = p ? 16 - emptyUnits.length : 0;
+  const submitBlocked =
+    missingInfo.includes("শিক্ষার্থীর নাম") ||
+    missingInfo.includes("রোল নম্বর") ||
+    filledUnits < MIN_FILLED_UNITS;
+
+  function goBackAndComplete() {
+    setConfirmOpen(false);
+    // Take the user straight to what is missing: info first, else units.
+    if (missingInfo.length > 0) {
+      setStep(0);
+      guide.jumpGuideToTab(0);
+    } else {
+      setStep(1);
+      guide.jumpGuideToTab(1);
+    }
   }
 
   async function downloadDemo() {
@@ -776,62 +811,128 @@ export default function Editor() {
             <p className="mt-1 text-sm text-amber-800">
               নিচের প্রিভিউ আর ডেমো ফাইল শুধু প্রেজেন্টেশনটি কেমন দেখাবে তার একটি ধারণা। আসল
               প্রফেশনাল ফাইল তৈরি হবে জমা দেওয়ার পর — ছবি ও তথ্য যাচাই করে অ্যাডমিন বানিয়ে
-              হোয়াটসঅ্যাপে পাঠিয়ে দেবেন।
+              হোয়াটসঅ্যাপে পাঠিয়ে দেবেন। ডেমো ডাউনলোড আর জমা দিনের বোতাম প্রিভিউর একদম
+              নিচে আছে।
             </p>
-            <button
-              onClick={downloadDemo}
-              disabled={demoBusy}
-              className="btn-secondary mt-3 px-4 py-2 text-sm"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
-                <path d="M12 3v12" />
-                <path d="m6 11 6 6 6-6" />
-                <path d="M4 21h16" />
-              </svg>
-              {demoBusy ? "তৈরি হচ্ছে…" : "ডেমো PPTX ডাউনলোড করুন"}
-            </button>
           </div>
           <SlidePreview p={p} />
+
+          {/* Finish line — the ONLY place the two action buttons live.
+              Nothing floats over any step: the user reviews the full preview
+              first, and the buttons wait here at the end of the flow. */}
+          <div className="mt-6 overflow-hidden rounded-3xl border border-[#1B5E20]/10 bg-white shadow-[0_12px_36px_rgba(18,61,22,0.14)]">
+            <div className="h-1.5 bg-gradient-to-r from-[#1B5E20] via-[#C9A227] to-[#1B5E20]" />
+            <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+              <div className="min-w-0">
+                <h3 className="font-serif-bn text-xl font-bold text-[#123D16]">
+                  প্রেজেন্টেশন তৈরি শেষ?
+                </h3>
+                <p className="mt-1 max-w-md text-sm leading-relaxed text-gray-600">
+                  উপরের প্রিভিউ দেখে নিন — সব ঠিক থাকলে জমা দিন। জমা দেওয়ার পর
+                  হোয়াটসঅ্যাপে ফাইল সংগ্রহ করতে পারবেন।
+                </p>
+                <p className="mt-2 text-sm font-semibold text-gray-700">
+                  {p.status === "submitted"
+                    ? "জমা দেওয়া হয়েছে। কিছু বদলালে আবার জমা দিতে হবে।"
+                    : `${filledUnits} / ১৬টি ইউনিটে কাজ আছে • ${sectionCount(p)}টি কাজ • ${photoCount(p)}টি ছবি`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  onClick={downloadDemo}
+                  disabled={demoBusy}
+                  className="btn-secondary px-5 py-3 text-sm"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                    <path d="M12 3v12" />
+                    <path d="m6 11 6 6 6-6" />
+                    <path d="M4 21h16" />
+                  </svg>
+                  {demoBusy ? "তৈরি হচ্ছে…" : "ডেমো ডাউনলোড"}
+                </button>
+                <button
+                  onClick={() => setConfirmOpen(true)}
+                  disabled={submitting}
+                  data-guide="submit"
+                  className="btn-primary px-7 py-3 text-base"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                  {submitting ? "জমা হচ্ছে…" : p.status === "submitted" ? "আবার জমা দিন" : "জমা দিন"}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Persistent bottom bar — the two actions, with clear hierarchy:
-          জমা দিন is the primary green action, ডেমো ডাউনলোড the secondary. */}
-      <div className="sticky bottom-0 z-30 mt-8 overflow-hidden rounded-3xl border border-[#1B5E20]/10 bg-white/95 shadow-[0_12px_36px_rgba(18,61,22,0.18)] backdrop-blur">
-        <div className="h-1 bg-gradient-to-r from-[#1B5E20] via-[#C9A227] to-[#1B5E20]" />
-        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-          <p className="max-w-md text-sm leading-relaxed text-gray-600">
-            {p.status === "submitted"
-              ? "জমা দেওয়া হয়েছে। কিছু বদলালে আবার জমা দিতে হবে।"
-              : "সব তথ্য ঠিক থাকলে জমা দিন — তারপর হোয়াটসঅ্যাপে ফাইল সংগ্রহ করুন।"}
-          </p>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={downloadDemo}
-              disabled={demoBusy}
-              className="btn-secondary px-4 py-3 text-sm"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
-                <path d="M12 3v12" />
-                <path d="m6 11 6 6 6-6" />
-                <path d="M4 21h16" />
-              </svg>
-              {demoBusy ? "তৈরি হচ্ছে…" : "ডেমো ডাউনলোড"}
-            </button>
-            <button
-              onClick={submit}
-              disabled={submitting}
-              data-guide="submit"
-              className="btn-primary px-7 py-3 text-base"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
-                <path d="M20 6 9 17l-5-5" />
-              </svg>
-              {submitting ? "জমা হচ্ছে…" : p.status === "submitted" ? "আবার জমা দিন" : "জমা দিন"}
-            </button>
+      {/* Submit confirmation dialog — lists what is still missing, in big
+          clear text, and asks whether to submit without it. Too empty is
+          blocked outright: only the "go back and complete" path. */}
+      {confirmOpen && p && (
+        <div className="animate-success-fade-in fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
+          <div className="animate-success-pop w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <h3 className="font-serif-bn text-2xl font-bold text-[#123D16]">
+              {submitBlocked ? "এখনো জমা দেওয়া যাবে না" : "জমা দেওয়ার আগে দেখে নিন"}
+            </h3>
+            {submitBlocked && (
+              <p className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-base font-bold leading-relaxed text-red-800">
+                জমা দিতে কমপক্ষে {toBengaliDigits(String(MIN_FILLED_UNITS))}টি ইউনিটে কাজ থাকতে হবে, আর নাম ও
+                রোল নম্বর অবশ্যই লাগবে। এখন {toBengaliDigits(String(filledUnits))}টি ইউনিটে কাজ আছে।
+              </p>
+            )}
+            {missingInfo.length > 0 && (
+              <div className="mt-4">
+                <p className="text-base font-bold text-gray-900">শিক্ষার্থীর তথ্যে বাকি আছে:</p>
+                <ul className="mt-2 space-y-1.5">
+                  {missingInfo.map((item) => (
+                    <li key={item} className="flex items-center gap-2 text-lg font-semibold text-gray-800">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-sm font-bold text-amber-800">!</span>
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {emptyUnits.length > 0 && (
+              <div className="mt-4">
+                <p className="text-base font-bold text-gray-900">যে ইউনিটগুলোতে কোনো কাজ নেই:</p>
+                <p className="mt-2 rounded-xl bg-[#F7FAF7] px-4 py-3 text-lg font-bold leading-relaxed text-gray-800">
+                  ইউনিট {emptyUnits.join(", ")}
+                </p>
+              </div>
+            )}
+            {missingInfo.length === 0 && emptyUnits.length === 0 && (
+              <p className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-lg font-bold text-green-800">
+                সব তথ্য দেওয়া হয়েছে — কোনো কিছু বাদ নেই।
+              </p>
+            )}
+            {!submitBlocked && (
+              <p className="mt-5 text-center text-xl font-bold leading-relaxed text-[#123D16]">
+                আপনি কি এগুলো বাদে প্রেজেন্টেশন তৈরি করতে চান?
+              </p>
+            )}
+            <div className="mt-6 flex flex-col gap-2.5">
+              <button
+                onClick={goBackAndComplete}
+                className="btn-primary w-full py-3 text-base"
+              >
+                ফিরে গিয়ে শেষ করি
+              </button>
+              {!submitBlocked && (
+                <button
+                  onClick={submit}
+                  disabled={submitting}
+                  className="btn-secondary w-full py-3 text-base"
+                >
+                  {submitting ? "জমা হচ্ছে…" : missingInfo.length === 0 && emptyUnits.length === 0 ? "হ্যাঁ, জমা দিন" : "হ্যাঁ, এভাবেই জমা দিন"}
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Submit success dialog — animated celebration */}
       {submitOpen && (

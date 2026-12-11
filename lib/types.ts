@@ -154,6 +154,15 @@ export function filledUnitCount(p: Presentation): number {
   return p.units.filter((u) => u.sections.some(sectionFilled)).length;
 }
 
+/**
+ * Minimum acceptance rule for a submission: at least this many units must
+ * have some work. Missing 2–3 units is fine, but a submission with barely
+ * half or fewer units done is not acceptable — the student must go back
+ * and complete more first. Enforced both in the editor's confirmation
+ * dialog and server-side in the submit route.
+ */
+export const MIN_FILLED_UNITS = 5;
+
 /** Total number of filled sections (tasks) in the presentation. */
 export function sectionCount(p: Presentation): number {
   return sectionSlides(p).length;
