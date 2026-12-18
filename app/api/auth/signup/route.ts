@@ -15,9 +15,8 @@ export const runtime = "nodejs";
  * A new name creates an account; an existing name continues that account
  * (the same name gets back its earlier work). No number of any kind.
  *
- * Hardening: the app lock must be passed first; signups are rate-limited
- * (no account-spam flooding the store); the name is stripped of markup
- * and capped at 80 characters.
+ * Hardening: signups are rate-limited (no account-spam flooding the
+ * store); the name is stripped of markup and capped at 80 characters.
  */
 export async function POST(req: Request) {
   if (!checkRateLimit(`signup:${clientIp(req)}`, 10, 60 * 60 * 1000)) {
