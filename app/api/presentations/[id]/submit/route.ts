@@ -3,7 +3,6 @@ import { getPresentation, listPresentations, savePresentation, storageReady } fr
 import { sessionAccount } from "@/lib/auth";
 import { filledUnitCount, MIN_FILLED_UNITS, normalizeRoll, sectionSlides, toBengaliDigits } from "@/lib/types";
 import { checkRateLimit, clientIp, rateLimited } from "@/lib/rate-limit";
-import { requireLock } from "@/lib/lock-server";
 import { logActivity } from "@/lib/activity";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +10,6 @@ export const runtime = "nodejs";
 
 /** Mark a presentation as submitted (জমা দিন). */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const locked = await requireLock();
-  if (locked) return locked;
   if (!storageReady) {
     return NextResponse.json(
       { error: "সার্ভার স্টোরেজ সেট করা হয়নি। অ্যাডমিনকে জানান।" },

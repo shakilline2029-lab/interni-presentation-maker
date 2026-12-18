@@ -33,7 +33,13 @@ export const HOME_GUIDE_STEPS: GuideStep[] = [
   {
     id: "welcome",
     title: "স্বাগতম",
-    text: "আসসালামু আলাইকুম। বিসমিল্লাহির রাহমানির রাহিম। ইন্টারনি প্রেজেন্টেশন মেকার অ্যাপে আপনাকে স্বাগতম। অ্যাপটি খুলতে ৬ সংখ্যার কোড লাগে — কোডটি জানতে অ্যাডমিনের সাথে যোগাযোগ করুন। আমি ধাপে ধাপে বলে দেবো, কীভাবে আপনার প্রেজেন্টেশন তৈরি করবেন। চিন্তা করবেন না, এটা খুবই সহজ।",
+    // NOTE: the recorded clip (guide-01-welcome.mp3) still contains one
+    // sentence about the old 6-digit access code ("অ্যাপটি খুলতে ৬ সংখ্যার
+    // কোড লাগে…"), which was removed from the app on 2026-12-18. The clip
+    // mixes that sentence with the greeting/welcome, so it is kept in the
+    // sequence until it can be re-recorded; the fallback text below (read
+    // aloud only if the clip fails to play) already matches the new flow.
+    text: "আসসালামু আলাইকুম। বিসমিল্লাহির রাহমানির রাহিম। ইন্টারনি প্রেজেন্টেশন মেকার অ্যাপে আপনাকে স্বাগতম। আমি ধাপে ধাপে বলে দেবো, কীভাবে আপনার প্রেজেন্টেশন তৈরি করবেন। চিন্তা করবেন না, এটা খুবই সহজ।",
     audio: "/audio/guide-01-welcome.mp3",
   },
   {

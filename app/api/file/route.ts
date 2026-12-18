@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { readLocalFile, useBlob } from "@/lib/store";
-import { requireLock } from "@/lib/lock-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,8 +10,6 @@ export const runtime = "nodejs";
  * presentation JSON (which hold session tokens and student data).
  */
 export async function GET(req: Request) {
-  const locked = await requireLock();
-  if (locked) return locked;
   if (useBlob) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const { searchParams } = new URL(req.url);
   const rel = searchParams.get("path") || "";

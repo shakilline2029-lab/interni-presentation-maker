@@ -9,9 +9,9 @@
 // httpOnly HMAC cookie. Wrong attempts are counted server-side
 // (Blob-backed, so the count survives across serverless instances):
 // five wrong attempts lock the admin lock for fifteen minutes.
-// The HMAC key is LOCK_SECRET (the Vercel env var, never in the repo);
-// the cookie message differs from the app-lock cookie, so the two
-// cookies cannot be confused.
+// The HMAC key is LOCK_SECRET (the Vercel env var, never in the repo).
+// (The shared app access code was removed on 2026-12-18 — students now
+// enter with just their name; this admin gate is unchanged.)
 
 import { cookies } from "next/headers";
 import { createHmac, createHash, timingSafeEqual } from "node:crypto";

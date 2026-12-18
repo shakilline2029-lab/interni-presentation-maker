@@ -9,7 +9,6 @@ import {
   MAX_PHOTO_BYTES,
 } from "@/lib/validate";
 import { checkRateLimit, clientIp, rateLimited } from "@/lib/rate-limit";
-import { requireLock } from "@/lib/lock-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,8 +27,6 @@ export const runtime = "nodejs";
  * detected one, never the client's claim.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const locked = await requireLock();
-  if (locked) return locked;
   if (!storageReady) {
     return NextResponse.json(
       { error: "সার্ভার স্টোরেজ সেট করা হয়নি। অ্যাডমিনকে জানান।" },
@@ -134,8 +131,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
 /** Delete one photo from a section. Query: ?photoId=<id> */
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const locked = await requireLock();
-  if (locked) return locked;
   const { id } = await ctx.params;
   const p = await getPresentation(id);
   if (!p) return NextResponse.json({ error: "পাওয়া যায়নি।" }, { status: 404 });

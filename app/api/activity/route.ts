@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { logActivity, type ActivityEvent } from "@/lib/activity";
 import { checkRateLimit, clientIp, rateLimited } from "@/lib/rate-limit";
-import { requireLock } from "@/lib/lock-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,8 +12,6 @@ export const runtime = "nodejs";
  * submissions or admin events into the log. Rate-limited against flooding.
  */
 export async function POST(req: Request) {
-  const locked = await requireLock();
-  if (locked) return locked;
   if (!checkRateLimit(`activity:${clientIp(req)}`, 10, 60 * 60 * 1000)) {
     return rateLimited();
   }

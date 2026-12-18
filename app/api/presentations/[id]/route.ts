@@ -11,7 +11,6 @@ import type { Presentation } from "@/lib/types";
 import { sanitizePresentation } from "@/lib/validate";
 import { LIMITS } from "@/lib/validate";
 import { checkRateLimit, clientIp, rateLimited } from "@/lib/rate-limit";
-import { requireLock } from "@/lib/lock-server";
 import { logActivity } from "@/lib/activity";
 import { photoIndex, uniquePhotoName } from "@/lib/naming";
 
@@ -42,8 +41,6 @@ function canEdit(p: Presentation, meId: string | null): boolean {
 }
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const locked = await requireLock();
-  if (locked) return locked;
   const { id } = await ctx.params;
   const p = await getPresentation(id);
   if (!p) return NextResponse.json({ error: "পাওয়া যায়নি।" }, { status: 404 });
@@ -56,8 +53,6 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 }
 
 export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const locked = await requireLock();
-  if (locked) return locked;
   if (!storageReady) {
     return NextResponse.json(
       { error: "সার্ভার স্টোরেজ সেট করা হয়নি। অ্যাডমিনকে জানান।" },
@@ -147,8 +142,6 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
 }
 
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const locked = await requireLock();
-  if (locked) return locked;
   if (!checkRateLimit(`delete-pres:${clientIp(req)}`, 10, 60 * 60 * 1000)) {
     return rateLimited();
   }

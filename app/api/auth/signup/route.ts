@@ -4,7 +4,6 @@ import { sessionCookieOptions, sessionCookieValue } from "@/lib/auth";
 import { normalizeAccountName } from "@/lib/types";
 import { cleanText, LIMITS } from "@/lib/validate";
 import { checkRateLimit, clientIp, rateLimited } from "@/lib/rate-limit";
-import { requireLock } from "@/lib/lock-server";
 import { logActivity } from "@/lib/activity";
 import { randomUUID } from "node:crypto";
 
@@ -21,8 +20,6 @@ export const runtime = "nodejs";
  * and capped at 80 characters.
  */
 export async function POST(req: Request) {
-  const locked = await requireLock();
-  if (locked) return locked;
   if (!checkRateLimit(`signup:${clientIp(req)}`, 10, 60 * 60 * 1000)) {
     return rateLimited();
   }

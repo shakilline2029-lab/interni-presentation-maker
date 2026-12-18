@@ -3,7 +3,6 @@ import { blankPresentation, filledUnitCount, photoCount, sectionCount } from "@/
 import { listAccounts, listPresentations, savePresentation, newId, storageReady } from "@/lib/store";
 import { sessionAccount } from "@/lib/auth";
 import { checkRateLimit, clientIp, rateLimited } from "@/lib/rate-limit";
-import { requireLock } from "@/lib/lock-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -20,8 +19,6 @@ export const runtime = "nodejs";
  * saves them.
  */
 export async function GET(req: Request) {
-  const locked = await requireLock();
-  if (locked) return locked;
   const me = await sessionAccount();
   if (!me) {
     return NextResponse.json({ error: "লগইন করুন।" }, { status: 401 });
@@ -56,8 +53,6 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const locked = await requireLock();
-  if (locked) return locked;
   if (!checkRateLimit(`create:${clientIp(req)}`, 20, 60 * 60 * 1000)) {
     return rateLimited();
   }
